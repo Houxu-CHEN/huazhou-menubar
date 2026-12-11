@@ -3,8 +3,10 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include <signal.h>
 
 static NSString *const CLBQuotaErrorDomain = @"io.github.Houxu-CHEN.Huazhou.QuotaReader";
+static NSError *CLBAccountError(NSString *description);
 
 @interface CLBQuotaSnapshot ()
 
@@ -16,7 +18,13 @@ static NSString *const CLBQuotaErrorDomain = @"io.github.Houxu-CHEN.Huazhou.Quot
 @property(nonatomic, copy, readwrite) NSString *cycleIdentity;
 @property(nonatomic, readwrite) NSTimeInterval snapshotTimestamp;
 @property(nonatomic, readwrite) NSInteger currentPeriod;
+@property(nonatomic, readwrite) double fiveHourUsedPercent;
+@property(nonatomic, readwrite) double fiveHourRemainingPercent;
+@property(nonatomic, readwrite) NSTimeInterval fiveHourResetAt;
+@property(nonatomic, readwrite) NSInteger fiveHourWindowMinutes;
+@property(nonatomic, readwrite) BOOL hasFiveHourWindow;
 @property(nonatomic, readwrite, getter=isExpired) BOOL expired;
+@property(nonatomic, readwrite) BOOL fromAccountAPI;
 
 @end
 
@@ -95,34 +103,29 @@ static NSDictionary *CLBWeeklyWindow(NSDictionary *limits) {
     return best;
 }
 
-static CLBQuotaSnapshot *CLBSnapshotFromRecord(
-    NSDictionary *record,
-    NSTimeInterval now,
-    BOOL *isExplicitAccount
-) {
-    if (isExplicitAccount) *isExplicitAccount = NO;
-    if (![record[@"type"] isEqual:@"event_msg"]) return nil;
-    NSDictionary *payload = [record[@"payload"] isKindOfClass:NSDictionary.class]
-        ? record[@"payload"] : nil;
-    if (![payload[@"type"] isEqual:@"token_count"]) return nil;
-    NSDictionary *limits = [payload[@"rate_limits"] isKindOfClass:NSDictionary.class]
-        ? payload[@"rate_limits"] : nil;
-    if (!limits) return nil;
+static NSDictionary *CLBWindowForMinutes(NSDictionary *limits, NSInteger targetMinutes) {
+    for (NSString *key in @[@"primary", @"secondary"]) {
+        id value = limits[key];
+        double used = 0;
+        NSInteger minutes = 0;
+        NSTimeInterval resetAt = 0;
+        if (CLBWindowValues(value, &used, &minutes, &resetAt) && minutes == targetMinutes) {
+            return value;
+        }
+    }
+    return nil;
+}
 
-    id limitID = limits[@"limit_id"];
-    BOOL explicitAccount = [limitID isKindOfClass:NSString.class]
-        && [limitID isEqual:@"codex"];
-    BOOL legacyAccount = limitID == nil;
-    if (!explicitAccount && !legacyAccount) return nil;
-
+static CLBQuotaSnapshot *CLBSnapshotFromLimits(NSDictionary *limits,
+                                             NSTimeInterval timestamp,
+                                             NSTimeInterval now) {
     NSDictionary *window = CLBWeeklyWindow(limits);
+    NSDictionary *fiveHourWindow = CLBWindowForMinutes(limits, 5 * 60);
     double used = 0;
     NSInteger minutes = 0;
     NSTimeInterval resetAt = 0;
     if (!CLBWindowValues(window, &used, &minutes, &resetAt)) return nil;
 
-    NSTimeInterval timestamp = 0;
-    if (!CLBTimestamp(record[@"timestamp"], &timestamp)) return nil;
     CLBQuotaSnapshot *snapshot = [CLBQuotaSnapshot new];
     snapshot.usedPercent = used;
     snapshot.remainingPercent = 100.0 - used;
@@ -132,8 +135,242 @@ static CLBQuotaSnapshot *CLBSnapshotFromRecord(
     snapshot.cycleIdentity = CLBQuotaCycleIdentity(resetAt, minutes);
     snapshot.snapshotTimestamp = timestamp;
     snapshot.currentPeriod = CLBCurrentPeriodForCycle(now, resetAt, minutes);
+    double fiveHourUsed = 0;
+    NSInteger fiveHourMinutes = 0;
+    NSTimeInterval fiveHourResetAt = 0;
+    if (CLBWindowValues(fiveHourWindow, &fiveHourUsed,
+                        &fiveHourMinutes, &fiveHourResetAt)) {
+        snapshot.fiveHourUsedPercent = fiveHourUsed;
+        snapshot.fiveHourRemainingPercent = 100.0 - fiveHourUsed;
+        snapshot.fiveHourResetAt = fiveHourResetAt;
+        snapshot.fiveHourWindowMinutes = fiveHourMinutes;
+        snapshot.hasFiveHourWindow = YES;
+    }
     snapshot.expired = now >= resetAt;
+    return snapshot;
+}
+
+static CLBQuotaSnapshot *CLBSnapshotFromRecord(NSDictionary *record,
+                                              NSTimeInterval now,
+                                              BOOL *isExplicitAccount) {
+    if (isExplicitAccount) *isExplicitAccount = NO;
+    if (![record[@"type"] isEqual:@"event_msg"]) return nil;
+    NSDictionary *payload = [record[@"payload"] isKindOfClass:NSDictionary.class]
+        ? record[@"payload"] : nil;
+    if (![payload[@"type"] isEqual:@"token_count"]) return nil;
+    NSDictionary *limits = [payload[@"rate_limits"] isKindOfClass:NSDictionary.class]
+        ? payload[@"rate_limits"] : nil;
+    if (!limits) return nil;
+    id limitID = limits[@"limit_id"];
+    BOOL explicitAccount = [limitID isKindOfClass:NSString.class]
+        && [limitID isEqual:@"codex"];
+    if (!explicitAccount && limitID != nil) return nil;
+    NSTimeInterval timestamp = 0;
+    if (!CLBTimestamp(record[@"timestamp"], &timestamp)) return nil;
     if (isExplicitAccount) *isExplicitAccount = explicitAccount;
+    return CLBSnapshotFromLimits(limits, timestamp, now);
+}
+
+CLBQuotaSnapshot *CLBQuotaSnapshotFromAccountUsage(NSDictionary *usage, NSTimeInterval now) {
+    if (![usage isKindOfClass:NSDictionary.class] || !isfinite(now) || now <= 0) return nil;
+    id rateLimit = usage[@"rate_limit"];
+    if (![rateLimit isKindOfClass:NSDictionary.class]) return nil;
+    NSMutableDictionary *limits = [NSMutableDictionary dictionary];
+    for (NSString *key in @[@"primary", @"secondary"]) {
+        id window = rateLimit[[key stringByAppendingString:@"_window"]];
+        if (![window isKindOfClass:NSDictionary.class]) continue;
+        double seconds = 0;
+        if (!CLBReadNumber(window[@"limit_window_seconds"], &seconds)
+            || seconds <= 0 || fmod(seconds, 60.0) != 0) continue;
+        limits[key] = @{
+            @"used_percent": window[@"used_percent"] ?: NSNull.null,
+            @"window_minutes": @(seconds / 60.0),
+            @"resets_at": window[@"reset_at"] ?: NSNull.null,
+        };
+    }
+    CLBQuotaSnapshot *snapshot = CLBSnapshotFromLimits(limits, now, now);
+    snapshot.fromAccountAPI = YES;
+    return snapshot;
+}
+
+CLBQuotaSnapshot *CLBQuotaSnapshotFromAgyUsage(NSDictionary *payload, NSTimeInterval now) {
+    if (![payload isKindOfClass:NSDictionary.class] || !isfinite(now) || now <= 0
+        || ![payload[@"status"] isEqual:@"SUCCESS"]) return nil;
+    id command = payload[@"command"];
+    id data = [command isKindOfClass:NSDictionary.class] ? command[@"data"] : nil;
+    id groups = [data isKindOfClass:NSDictionary.class] ? data[@"groups"] : nil;
+    if (![groups isKindOfClass:NSArray.class]) return nil;
+    NSMutableDictionary *limits = [NSMutableDictionary dictionary];
+    for (id group in groups) {
+        if (![group isKindOfClass:NSDictionary.class]) continue;
+        id buckets = group[@"buckets"];
+        if (![buckets isKindOfClass:NSArray.class]) continue;
+        BOOL geminiGroup = [group[@"name"] isEqual:@"Gemini Models"];
+        for (id bucket in buckets) {
+            if (![bucket isKindOfClass:NSDictionary.class]) continue;
+            id identifier = bucket[@"id"];
+            id window = bucket[@"window"];
+            BOOL weekly = [identifier isEqual:@"gemini-weekly"]
+                || (geminiGroup && [window isEqual:@"weekly"]);
+            BOOL fiveHour = [identifier isEqual:@"gemini-5h"]
+                || (geminiGroup && [window isEqual:@"5h"]);
+            double remaining = 0;
+            NSTimeInterval reset = 0;
+            if ((!weekly && !fiveHour) || !CLBReadNumber(bucket[@"remaining_fraction"], &remaining)
+                || !CLBTimestamp(bucket[@"reset_time"], &reset) || reset <= 0) continue;
+            remaining = fmin(100.0, fmax(0.0, remaining * 100.0));
+            limits[weekly ? @"secondary" : @"primary"] = @{
+                @"used_percent": @(100.0 - remaining),
+                @"window_minutes": @(weekly ? 10080 : 300),
+                @"resets_at": @(reset),
+            };
+        }
+    }
+    return CLBSnapshotFromLimits(limits, now, now);
+}
+
+CLBQuotaSnapshot *CLBReadLatestGeminiQuota(NSError **error) {
+    if (error) *error = nil;
+    NSFileManager *files = NSFileManager.defaultManager;
+    NSString *executable = @"/opt/homebrew/bin/agy";
+    if (![files isExecutableFileAtPath:executable]) {
+        executable = nil;
+        for (NSString *directory in [NSProcessInfo.processInfo.environment[@"PATH"] componentsSeparatedByString:@":"]) {
+            NSString *candidate = [(directory.length ? directory : @".") stringByAppendingPathComponent:@"agy"];
+            if ([files isExecutableFileAtPath:candidate]) { executable = candidate; break; }
+        }
+    }
+    if (!executable) {
+        if (error) *error = CLBAccountError(@"未找到 agy 命令");
+        return nil;
+    }
+    NSTask *task = [NSTask new];
+    task.executableURL = [NSURL fileURLWithPath:executable];
+    task.arguments = @[@"usage", @"--json"];
+    NSPipe *pipe = [NSPipe pipe];
+    task.standardOutput = pipe;
+    task.standardError = NSFileHandle.fileHandleWithNullDevice;
+    NSError *launchError = nil;
+    if (![task launchAndReturnError:&launchError]) {
+        if (error) *error = launchError;
+        return nil;
+    }
+    dispatch_semaphore_t outputDone = dispatch_semaphore_create(0);
+    __block NSData *output = nil;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        output = [pipe.fileHandleForReading readDataToEndOfFile];
+        dispatch_semaphore_signal(outputDone);
+    });
+    dispatch_semaphore_t exited = dispatch_semaphore_create(0);
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        [task waitUntilExit];
+        dispatch_semaphore_signal(exited);
+    });
+    dispatch_time_t deadline = dispatch_time(DISPATCH_TIME_NOW, 15 * NSEC_PER_SEC);
+    BOOL timeout = dispatch_semaphore_wait(exited, deadline) != 0;
+    if (timeout) {
+        kill(task.processIdentifier, SIGKILL);
+        if (error) *error = CLBAccountError(@"Gemini 额度查询超时");
+        return nil;
+    }
+    if (dispatch_semaphore_wait(outputDone, deadline) != 0 || task.terminationStatus != 0) {
+        if (error) *error = CLBAccountError(@"Gemini 额度查询失败");
+        return nil;
+    }
+    id payload = [NSJSONSerialization JSONObjectWithData:output options:0 error:nil];
+    CLBQuotaSnapshot *snapshot = CLBQuotaSnapshotFromAgyUsage(payload, NSDate.date.timeIntervalSince1970);
+    if (!snapshot && error) *error = CLBAccountError(@"Gemini 没有返回可用的周额度");
+    return snapshot;
+}
+
+// Credentials go only to this fixed account endpoint; never follow a redirect.
+@interface CLBUsageSessionDelegate : NSObject <NSURLSessionTaskDelegate>
+@end
+@implementation CLBUsageSessionDelegate
+- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task
+    willPerformHTTPRedirection:(NSHTTPURLResponse *)response
+    newRequest:(NSURLRequest *)request
+    completionHandler:(void (^)(NSURLRequest * _Nullable))completionHandler {
+    (void)session; (void)task; (void)response; (void)request;
+    completionHandler(nil);
+}
+@end
+
+static NSError *CLBAccountError(NSString *description) {
+    return [NSError errorWithDomain:CLBQuotaErrorDomain code:2
+        userInfo:@{NSLocalizedDescriptionKey: description}];
+}
+
+static NSString *CLBCodexHome(void) {
+    NSString *configured = NSProcessInfo.processInfo.environment[@"CODEX_HOME"];
+    return configured.length ? configured : [NSHomeDirectory() stringByAppendingPathComponent:@".codex"];
+}
+
+static CLBQuotaSnapshot *CLBReadAccountQuota(NSError **error) {
+    NSData *authData = [NSData dataWithContentsOfFile:
+        [CLBCodexHome() stringByAppendingPathComponent:@"auth.json"]];
+    id auth = authData ? [NSJSONSerialization JSONObjectWithData:authData options:0 error:nil] : nil;
+    id tokens = [auth isKindOfClass:NSDictionary.class] ? auth[@"tokens"] : nil;
+    id accessToken = [tokens isKindOfClass:NSDictionary.class] ? tokens[@"access_token"] : nil;
+    id accountID = [tokens isKindOfClass:NSDictionary.class] ? tokens[@"account_id"] : nil;
+    if (![accessToken isKindOfClass:NSString.class] || ![accessToken length]
+        || ![accountID isKindOfClass:NSString.class] || ![accountID length]) {
+        if (error) *error = CLBAccountError(@"请先在 Codex 中登录账户");
+        return nil;
+    }
+
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:
+        [NSURL URLWithString:@"https://chatgpt.com/backend-api/wham/usage"]];
+    request.timeoutInterval = 8;
+    request.cachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
+    [request setValue:[@"Bearer " stringByAppendingString:accessToken] forHTTPHeaderField:@"Authorization"];
+    [request setValue:accountID forHTTPHeaderField:@"ChatGPT-Account-Id"];
+    [request setValue:@"application/json" forHTTPHeaderField:@"Accept"];
+    [request setValue:@"codex_cli_rs" forHTTPHeaderField:@"originator"];
+    NSURLSessionConfiguration *configuration = NSURLSessionConfiguration.ephemeralSessionConfiguration;
+    configuration.timeoutIntervalForResource = 8;
+    configuration.HTTPCookieStorage = nil;
+    configuration.URLCache = nil;
+    NSURLSession *session = [NSURLSession sessionWithConfiguration:configuration
+        delegate:[CLBUsageSessionDelegate new] delegateQueue:nil];
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);
+    __block NSData *body;
+    __block NSHTTPURLResponse *response;
+    __block NSError *networkError;
+    NSURLSessionDataTask *task = [session dataTaskWithRequest:request
+        completionHandler:^(NSData *data, NSURLResponse *urlResponse, NSError *failure) {
+            body = data;
+            if ([urlResponse isKindOfClass:NSHTTPURLResponse.class]) response = (id)urlResponse;
+            networkError = failure;
+            dispatch_semaphore_signal(done);
+        }];
+    [task resume];
+    BOOL timedOut = dispatch_semaphore_wait(done,
+        dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC)) != 0;
+    [session invalidateAndCancel];
+    if (timedOut) {
+        if (error) *error = CLBAccountError(@"额度查询超时");
+        return nil;
+    }
+    if (networkError || response.statusCode != 200) {
+        NSString *message = response.statusCode == 401
+            ? @"Codex 登录已失效，请在 Codex 中重新登录"
+            : @"无法连接账户额度服务";
+        if (error) *error = CLBAccountError(message);
+        return nil;
+    }
+    id usage = body ? [NSJSONSerialization JSONObjectWithData:body options:0 error:nil] : nil;
+    if ([usage isKindOfClass:NSDictionary.class]) {
+        id responseAccount = usage[@"account_id"];
+        if ([responseAccount isKindOfClass:NSString.class] && [responseAccount length]
+            && ![responseAccount isEqual:accountID]) {
+            if (error) *error = CLBAccountError(@"额度服务返回的账户与 Codex 登录账户不一致");
+            return nil;
+        }
+    }
+    CLBQuotaSnapshot *snapshot = CLBQuotaSnapshotFromAccountUsage(usage,
+        NSDate.date.timeIntervalSince1970);
+    if (!snapshot && error) *error = CLBAccountError(@"账户服务没有返回可用的周额度");
     return snapshot;
 }
 
@@ -191,8 +428,11 @@ static void CLBScanFile(NSURL *url,
 
 CLBQuotaSnapshot *CLBReadLatestWeeklyQuota(NSURL *sessionsRoot, NSError **error) {
     if (error) *error = nil;
+    NSError *accountError = nil;
     if (!sessionsRoot) {
-        NSString *path = [NSHomeDirectory() stringByAppendingPathComponent:@".codex/sessions"];
+        CLBQuotaSnapshot *live = CLBReadAccountQuota(&accountError);
+        if (live) return live;
+        NSString *path = [CLBCodexHome() stringByAppendingPathComponent:@"sessions"];
         sessionsRoot = [NSURL fileURLWithPath:path isDirectory:YES];
     }
 
@@ -237,8 +477,9 @@ CLBQuotaSnapshot *CLBReadLatestWeeklyQuota(NSURL *sessionsRoot, NSError **error)
     }
 
     CLBQuotaSnapshot *result = latestExplicit ?: latestLegacy;
+    if (error && accountError) *error = accountError;
     if (!result && error) {
-        *error = [NSError errorWithDomain:CLBQuotaErrorDomain
+        *error = accountError ?: [NSError errorWithDomain:CLBQuotaErrorDomain
                                      code:1
                                  userInfo:@{NSLocalizedDescriptionKey:
                                      @"没有找到可用的 Codex 周额度快照"}];

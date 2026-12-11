@@ -21,7 +21,6 @@ CodexLimitBar/Tests/HuazhouHookGateTests.m
 CodexLimitBar/Tests/LimitCoreTests.c
 CodexLimitBar/scripts/build-app.sh
 CodexLimitBar/scripts/build-hook-helper.sh
-CodexLimitBar/scripts/deploy-local.sh
 CodexLimitBar/scripts/install-hook-config.sh
 CodexLimitBar/scripts/test-core.sh
 CodexLimitBar/scripts/test-hook-gate.sh

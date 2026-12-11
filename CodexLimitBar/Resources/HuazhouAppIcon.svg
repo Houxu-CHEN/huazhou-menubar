@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>划粥应用图标：七日刻度环</title>
+  <defs>
+    <linearGradient id="background" x1="190" y1="150" x2="840" y2="900" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#245c3d"/>
+      <stop offset="1" stop-color="#173d2a"/>
+    </linearGradient>
+    <linearGradient id="center" x1="420" y1="410" x2="600" y2="620" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2f6e49"/>
+      <stop offset="1" stop-color="#1b4830"/>
+    </linearGradient>
+    <filter id="shadow" x="0" y="0" width="1024" height="1024" filterUnits="userSpaceOnUse">
+      <feGaussianBlur stdDeviation="24"/>
+    </filter>
+  </defs>
+
+  <rect x="100" y="110" width="824" height="824" rx="190" fill="#102b1d" opacity="0.28" filter="url(#shadow)"/>
+  <rect x="80" y="76" width="864" height="864" rx="205" fill="url(#background)"/>
+  <rect x="88" y="84" width="848" height="848" rx="197" fill="none" stroke="#ffffff" stroke-opacity="0.12" stroke-width="10"/>
+
+  <circle cx="512" cy="512" r="250" fill="none" stroke="#fff4d6" stroke-width="150"
+          stroke-dasharray="216.4 8" transform="rotate(-90 512 512)"/>
+  <circle cx="512" cy="512" r="250" fill="none" stroke="#dda52d" stroke-width="150"
+          stroke-dasharray="216.4 1354.4" transform="rotate(-90 512 512)"/>
+  <circle cx="512" cy="512" r="152" fill="url(#center)"/>
+  <circle cx="512" cy="512" r="147" fill="none" stroke="#ffffff" stroke-opacity="0.10" stroke-width="10"/>
+</svg>

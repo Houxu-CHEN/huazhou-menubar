@@ -89,6 +89,41 @@ static void removeRoot(NSURL *root) {
 static void runSyntheticTests(void) {
     NSDate *now = NSDate.date;
     NSTimeInterval weeklyReset = now.timeIntervalSince1970 + 4.5 * 86400.0;
+    NSDictionary *liveWeek = @{@"used_percent": @73, @"limit_window_seconds": @604800,
+        @"reset_at": @(floor(weeklyReset))};
+    NSDictionary *liveFive = @{@"used_percent": @12, @"limit_window_seconds": @18000,
+        @"reset_at": @(floor(now.timeIntervalSince1970 + 300))};
+    CLBQuotaSnapshot *live = CLBQuotaSnapshotFromAccountUsage(@{
+        @"rate_limit": @{@"primary_window": liveFive, @"secondary_window": liveWeek},
+        @"additional_rate_limits": @[@{@"rate_limit": @{@"primary_window": @{
+            @"used_percent": @99, @"limit_window_seconds": @604800, @"reset_at": @(weeklyReset)}}}],
+        @"code_review_rate_limit": @{@"primary_window": liveWeek},
+    }, now.timeIntervalSince1970);
+    expect(live.fromAccountAPI && fabs(live.usedPercent - 73) < 0.001,
+        @"read live core account quota and ignore model/review buckets");
+    expect(live.hasFiveHourWindow && fabs(live.fiveHourRemainingPercent - 88) < 0.001,
+        @"read live five-hour quota");
+    expect(live.snapshotTimestamp == now.timeIntervalSince1970
+        && [live.cycleIdentity isEqual:CLBQuotaCycleIdentity(floor(weeklyReset), 10080)],
+        @"use query time and preserve official cycle identity");
+    CLBQuotaSnapshot *weeklyOnly = CLBQuotaSnapshotFromAccountUsage(@{
+        @"rate_limit": @{@"primary_window": liveWeek, @"secondary_window": NSNull.null},
+    }, now.timeIntervalSince1970);
+    expect(weeklyOnly && !weeklyOnly.hasFiveHourWindow && weeklyOnly.usedPercent == 73,
+        @"weekly-only plan works without fabricating five-hour quota");
+    expect(CLBQuotaSnapshotFromAccountUsage(@{@"rate_limit": @{
+        @"primary_window": liveFive}}, now.timeIntervalSince1970) == nil,
+        @"five-hour quota cannot stand in for a missing weekly quota");
+    for (id invalid in @[@{}, @{@"rate_limit": NSNull.null}, @{@"rate_limit": @{
+        @"primary_window": @{@"used_percent": @YES, @"limit_window_seconds": @604800,
+            @"reset_at": @(weeklyReset)}}}, @{@"rate_limit": @{
+        @"primary_window": @{@"used_percent": @101, @"limit_window_seconds": @604800,
+            @"reset_at": @(weeklyReset)}}}, @{@"rate_limit": @{
+        @"primary_window": @{@"used_percent": @12, @"limit_window_seconds": @604801,
+            @"reset_at": @(weeklyReset)}}}]) {
+        expect(CLBQuotaSnapshotFromAccountUsage(invalid, now.timeIntervalSince1970) == nil,
+            @"reject malformed account data without substituting zero usage");
+    }
     NSURL *root = temporaryRoot(@"explicit");
     NSURL *modelFile = [root URLByAppendingPathComponent:@"new/model.jsonl"];
     NSURL *accountFile = [root URLByAppendingPathComponent:@"account.jsonl"];
@@ -144,9 +179,16 @@ static void runSyntheticTests(void) {
     NSError *error = nil;
     CLBQuotaSnapshot *snapshot = CLBReadLatestWeeklyQuota(root, &error);
     expect(snapshot != nil && error == nil, @"read explicit account snapshot");
+    expect(!snapshot.fromAccountAPI, @"local snapshots retain their original source");
     expect(fabs(snapshot.usedPercent - 42) < 0.001, @"exclude newer model quotas");
     expect(fabs(snapshot.remainingPercent - 58) < 0.001, @"calculate remaining percent");
     expect(snapshot.windowMinutes == 10080, @"select weekly primary window");
+    expect(snapshot.hasFiveHourWindow
+        && fabs(snapshot.fiveHourUsedPercent - 5) < 0.001
+        && fabs(snapshot.fiveHourRemainingPercent - 95) < 0.001
+        && fabs(snapshot.fiveHourResetAt - floor(now.timeIntervalSince1970 + 300)) < 0.001
+        && snapshot.fiveHourWindowMinutes == 300,
+        @"read five-hour window from the same account snapshot");
     expect(snapshot.currentPeriod == 3, @"derive official 24-hour period");
     expect(fabs(snapshot.resetAt - floor(weeklyReset)) < 0.001, @"return weekly reset");
     expect(fabs(snapshot.cycleStart - (floor(weeklyReset) - 10080 * 60.0)) < 0.001,
@@ -216,6 +258,38 @@ static void runSyntheticTests(void) {
     removeRoot(expiredRoot);
 }
 
+static void testAgyUsage(void) {
+    NSTimeInterval now = 1796980000;
+    NSDictionary *weekly = @{@"id": @"gemini-weekly", @"window": @"weekly",
+        @"remaining_fraction": @0.5149701833724976, @"reset_time": @"2026-12-16T08:58:41Z"};
+    NSDictionary *five = @{@"id": @"gemini-5h", @"window": @"5h",
+        @"remaining_fraction": @0.9572587609291077, @"reset_time": @"2026-12-11T12:49:30Z"};
+    NSDictionary *(^payload)(NSArray *) = ^NSDictionary *(NSArray *buckets) {
+        return @{@"status": @"SUCCESS", @"command": @{@"data": @{@"groups": @[
+            @{@"name": @"Gemini Models", @"buckets": buckets}]}}};
+    };
+    CLBQuotaSnapshot *snapshot = CLBQuotaSnapshotFromAgyUsage(payload(@[weekly, five]), now);
+    expect(snapshot != nil && snapshot.windowMinutes == 10080 && snapshot.hasFiveHourWindow
+        && snapshot.fiveHourWindowMinutes == 300, @"agy reads both windows");
+    expect(fabs(snapshot.remainingPercent - 51.49701833724976) < 0.0001
+        && fabs(snapshot.fiveHourRemainingPercent - 95.72587609291077) < 0.0001,
+        @"agy converts remaining fractions");
+    expect(snapshot.resetAt == 1797411521 && snapshot.fiveHourResetAt == 1796993370,
+        @"agy parses UTC reset times");
+    snapshot = CLBQuotaSnapshotFromAgyUsage(payload(@[weekly]), now);
+    expect(snapshot != nil && !snapshot.hasFiveHourWindow, @"agy allows missing five-hour bucket");
+    snapshot = CLBQuotaSnapshotFromAgyUsage(payload(@[weekly,
+        @{@"id": @"gemini-5h", @"remaining_fraction": @0.5}]), now);
+    expect(snapshot != nil && !snapshot.hasFiveHourWindow, @"agy requires five-hour reset");
+    expect(CLBQuotaSnapshotFromAgyUsage(@{}, now) == nil
+        && CLBQuotaSnapshotFromAgyUsage(@{@"status": @"ERROR"}, now) == nil
+        && CLBQuotaSnapshotFromAgyUsage(payload(@[]), now) == nil,
+        @"agy rejects empty and error payloads");
+    snapshot = CLBQuotaSnapshotFromAgyUsage(payload(@[@{@"id": @"gemini-weekly",
+        @"remaining_fraction": @1.5, @"reset_time": @"2026-12-16T08:58:41Z"}]), now);
+    expect(snapshot.remainingPercent == 100.0, @"agy clamps remaining percentage");
+}
+
 static int printLiveSnapshot(void) {
     NSError *error = nil;
     CLBQuotaSnapshot *snapshot = CLBReadLatestWeeklyQuota(nil, &error);
@@ -223,9 +297,15 @@ static int printLiveSnapshot(void) {
         fprintf(stderr, "LIVE_FAIL: quota unavailable\n");
         return 1;
     }
-    printf("usedPercent=%.1f remainingPercent=%.1f currentPeriod=%ld windowMinutes=%ld resetAt=%.0f\n",
+    if (error) fprintf(stderr, "Account query: %s\n", error.localizedDescription.UTF8String);
+    printf("source=%s snapshotTimestamp=%.0f hasFiveHourWindow=%d usedPercent=%.1f remainingPercent=%.1f fiveHourUsedPercent=%.1f fiveHourRemainingPercent=%.1f currentPeriod=%ld windowMinutes=%ld resetAt=%.0f\n",
+           snapshot.fromAccountAPI ? "account" : "local-cache",
+           snapshot.snapshotTimestamp,
+           snapshot.hasFiveHourWindow,
            snapshot.usedPercent,
            snapshot.remainingPercent,
+           snapshot.fiveHourUsedPercent,
+           snapshot.fiveHourRemainingPercent,
            (long)snapshot.currentPeriod,
            (long)snapshot.windowMinutes,
            snapshot.resetAt);
@@ -236,6 +316,7 @@ int main(int argc, const char *argv[]) {
     @autoreleasepool {
         if (argc == 2 && strcmp(argv[1], "--live") == 0) return printLiveSnapshot();
         runSyntheticTests();
+        testAgyUsage();
         printf("QuotaReaderTests: PASS (%d checks)\n", checks);
     }
     return 0;
