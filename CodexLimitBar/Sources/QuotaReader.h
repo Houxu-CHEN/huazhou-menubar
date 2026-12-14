@@ -48,7 +48,21 @@ FOUNDATION_EXPORT CLBQuotaSnapshot * _Nullable CLBQuotaSnapshotFromAccountUsage(
 FOUNDATION_EXPORT CLBQuotaSnapshot * _Nullable CLBQuotaSnapshotFromAgyUsage(
     NSDictionary *payload, NSTimeInterval now
 );
+FOUNDATION_EXPORT CLBQuotaSnapshot * _Nullable CLBQuotaSnapshotFromAgyClaudeUsage(
+    NSDictionary *payload, NSTimeInterval now
+);
+FOUNDATION_EXPORT void CLBReadLatestAgyQuotas(CLBQuotaSnapshot * _Nullable * _Nullable geminiSnapshot,
+    CLBQuotaSnapshot * _Nullable * _Nullable claudeSnapshot, NSError **error);
 // This synchronous reader must be called on a background queue.
 FOUNDATION_EXPORT CLBQuotaSnapshot * _Nullable CLBReadLatestGeminiQuota(NSError **error);
+
+// The file reader is local-only. An explicit URL overrides the environment and default path.
+FOUNDATION_EXPORT NSURL *CLBDefaultClaudeQuotaFileURL(void);
+FOUNDATION_EXPORT CLBQuotaSnapshot * _Nullable CLBQuotaSnapshotFromClaudeUsage(
+    NSDictionary *payload, NSTimeInterval now
+);
+FOUNDATION_EXPORT CLBQuotaSnapshot * _Nullable CLBReadLatestClaudeQuota(
+    NSURL * _Nullable overrideURL, NSError **error
+);
 
 NS_ASSUME_NONNULL_END

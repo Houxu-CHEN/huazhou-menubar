@@ -27,6 +27,21 @@ fi
 
 native_inputs=(
   Sources/WebMenuApp.m
+  Sources/CLBWebMenuDelegateInternal.h
+  Sources/CLBPanelInteraction.h
+  Sources/CLBPanelInteraction.m
+  Sources/CLBSelfTest.h
+  Sources/CLBSelfTest.m
+  Sources/CLBPlanningModel.h
+  Sources/CLBPlanningModel.m
+  Sources/CLBStatusBarView.h
+  Sources/CLBStatusBarView.m
+  Sources/CLBPanelViews.h
+  Sources/CLBPanelViews.m
+  Sources/CLBProvider.h
+  Sources/CLBProvider.m
+  Sources/CLBSettingsMenu.h
+  Sources/CLBSettingsMenu.m
   Sources/QuotaReader.h
   Sources/QuotaReader.m
   Resources/WebInfo.plist

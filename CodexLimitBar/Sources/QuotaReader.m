@@ -77,7 +77,7 @@ static BOOL CLBWindowValues(id value,
         || !CLBReadNumber(window[@"resets_at"], &resetValue)) return NO;
     if (usedValue < 0 || usedValue > 100
         || minutesValue < 1 || floor(minutesValue) != minutesValue
-        || minutesValue > NSIntegerMax || resetValue <= 0) return NO;
+        || minutesValue >= (double)NSIntegerMax || resetValue <= 0) return NO;
     *used = usedValue;
     *minutes = (NSInteger)minutesValue;
     *resetAt = resetValue;
@@ -116,11 +116,10 @@ static NSDictionary *CLBWindowForMinutes(NSDictionary *limits, NSInteger targetM
     return nil;
 }
 
-static CLBQuotaSnapshot *CLBSnapshotFromLimits(NSDictionary *limits,
-                                             NSTimeInterval timestamp,
-                                             NSTimeInterval now) {
-    NSDictionary *window = CLBWeeklyWindow(limits);
-    NSDictionary *fiveHourWindow = CLBWindowForMinutes(limits, 5 * 60);
+static CLBQuotaSnapshot *CLBSnapshotFromWindows(NSDictionary *window,
+                                               NSDictionary *fiveHourWindow,
+                                               NSTimeInterval timestamp,
+                                               NSTimeInterval now) {
     double used = 0;
     NSInteger minutes = 0;
     NSTimeInterval resetAt = 0;
@@ -147,6 +146,86 @@ static CLBQuotaSnapshot *CLBSnapshotFromLimits(NSDictionary *limits,
         snapshot.hasFiveHourWindow = YES;
     }
     snapshot.expired = now >= resetAt;
+    return snapshot;
+}
+
+static CLBQuotaSnapshot *CLBSnapshotFromLimits(NSDictionary *limits,
+                                             NSTimeInterval timestamp,
+                                             NSTimeInterval now) {
+    return CLBSnapshotFromWindows(CLBWeeklyWindow(limits), CLBWindowForMinutes(limits, 5 * 60),
+                                  timestamp, now);
+}
+
+static NSDictionary *CLBNormalizedClaudeWindow(id value, NSInteger defaultMinutes) {
+    if (![value isKindOfClass:NSDictionary.class]) return nil;
+    NSDictionary *window = value;
+    double used = 0;
+    if (window[@"used_percent"]) {
+        if (!CLBReadNumber(window[@"used_percent"], &used) || used < 0 || used > 100) return nil;
+    } else if (window[@"remaining_percent"]) {
+        double remaining = 0;
+        if (!CLBReadNumber(window[@"remaining_percent"], &remaining) || remaining < 0 || remaining > 100)
+            return nil;
+        used = 100.0 - remaining;
+    } else {
+        double fraction = 0;
+        if (!CLBReadNumber(window[@"remaining_fraction"], &fraction) || fraction < 0 || fraction > 1)
+            return nil;
+        used = 100.0 * (1.0 - fraction);
+    }
+    NSTimeInterval reset = 0;
+    if (!CLBReadNumber(window[@"resets_at"], &reset) && !CLBTimestamp(window[@"resets_at"], &reset))
+        return nil;
+    return @{@"used_percent": @(used), @"resets_at": @(reset),
+        @"window_minutes": window[@"window_minutes"] ?: @(defaultMinutes)};
+}
+
+NSURL *CLBDefaultClaudeQuotaFileURL(void) {
+    NSString *path = NSProcessInfo.processInfo.environment[@"HUAZHOU_CLAUDE_QUOTA_FILE"];
+    if (path.length == 0) {
+        path = [NSHomeDirectory() stringByAppendingPathComponent:
+            @"Library/Application Support/io.github.Houxu-CHEN.Huazhou/claude-quota.json"];
+    }
+    return [NSURL fileURLWithPath:path.stringByExpandingTildeInPath];
+}
+
+CLBQuotaSnapshot *CLBQuotaSnapshotFromClaudeUsage(NSDictionary *payload, NSTimeInterval now) {
+    if (![payload isKindOfClass:NSDictionary.class] || !isfinite(now) || now <= 0) return nil;
+    NSTimeInterval timestamp = now;
+    id updated = payload[@"updated_at"];
+    if (updated && ((!CLBReadNumber(updated, &timestamp) && !CLBTimestamp(updated, &timestamp))
+        || timestamp <= 0)) return nil;
+    NSDictionary *weekly = CLBNormalizedClaudeWindow(payload[@"weekly"] ?: payload[@"secondary"], 10080);
+    NSDictionary *fiveHour = CLBNormalizedClaudeWindow(payload[@"five_hour"] ?: payload[@"primary"], 300);
+    return CLBSnapshotFromWindows(weekly, fiveHour, timestamp, now);
+}
+
+CLBQuotaSnapshot *CLBReadLatestClaudeQuota(NSURL *overrideURL, NSError **error) {
+    if (error) *error = nil;
+    NSURL *url = overrideURL ?: CLBDefaultClaudeQuotaFileURL();
+    if (!url.isFileURL) {
+        if (error) *error = CLBAccountError(@"Claude 额度接口需要本地文件 URL");
+        return nil;
+    }
+    NSError *readError = nil;
+    NSData *data = [NSData dataWithContentsOfURL:url options:0 error:&readError];
+    if (!data) {
+        BOOL missing = [readError.domain isEqualToString:NSCocoaErrorDomain]
+            && (readError.code == NSFileReadNoSuchFileError || readError.code == NSFileNoSuchFileError);
+        NSString *description = missing
+            ? [NSString stringWithFormat:@"未检测到 Claude 额度接口文件：%@", url.path]
+            : [NSString stringWithFormat:@"无法读取 Claude 额度接口文件 %@：%@", url.path, readError.localizedDescription];
+        if (error) *error = [NSError errorWithDomain:NSCocoaErrorDomain code:readError.code userInfo:
+            @{NSLocalizedDescriptionKey: description, NSUnderlyingErrorKey: readError}];
+        return nil;
+    }
+    NSError *jsonError = nil;
+    id payload = [NSJSONSerialization JSONObjectWithData:data options:0 error:&jsonError];
+    CLBQuotaSnapshot *snapshot = CLBQuotaSnapshotFromClaudeUsage(payload, NSDate.date.timeIntervalSince1970);
+    if (!snapshot && error) {
+        NSString *reason = jsonError ? @"JSON 无法解析" : @"需要有效的周额度窗口与更新时间（可省略）";
+        *error = CLBAccountError([NSString stringWithFormat:@"Claude 额度接口文件 %@ 格式错误：%@", url.path, reason]);
+    }
     return snapshot;
 }
 
@@ -193,7 +272,7 @@ CLBQuotaSnapshot *CLBQuotaSnapshotFromAccountUsage(NSDictionary *usage, NSTimeIn
     return snapshot;
 }
 
-CLBQuotaSnapshot *CLBQuotaSnapshotFromAgyUsage(NSDictionary *payload, NSTimeInterval now) {
+static CLBQuotaSnapshot *CLBQuotaSnapshotFromAgyGroup(NSDictionary *payload, NSTimeInterval now, BOOL claude) {
     if (![payload isKindOfClass:NSDictionary.class] || !isfinite(now) || now <= 0
         || ![payload[@"status"] isEqual:@"SUCCESS"]) return nil;
     id command = payload[@"command"];
@@ -201,24 +280,29 @@ CLBQuotaSnapshot *CLBQuotaSnapshotFromAgyUsage(NSDictionary *payload, NSTimeInte
     id groups = [data isKindOfClass:NSDictionary.class] ? data[@"groups"] : nil;
     if (![groups isKindOfClass:NSArray.class]) return nil;
     NSMutableDictionary *limits = [NSMutableDictionary dictionary];
+    NSNumber *fiveHourWithoutReset = nil;
     for (id group in groups) {
         if (![group isKindOfClass:NSDictionary.class]) continue;
         id buckets = group[@"buckets"];
         if (![buckets isKindOfClass:NSArray.class]) continue;
-        BOOL geminiGroup = [group[@"name"] isEqual:@"Gemini Models"];
+        BOOL matchingGroup = [group[@"name"] isEqual:(claude ? @"Claude and GPT models" : @"Gemini Models")];
         for (id bucket in buckets) {
             if (![bucket isKindOfClass:NSDictionary.class]) continue;
             id identifier = bucket[@"id"];
             id window = bucket[@"window"];
-            BOOL weekly = [identifier isEqual:@"gemini-weekly"]
-                || (geminiGroup && [window isEqual:@"weekly"]);
-            BOOL fiveHour = [identifier isEqual:@"gemini-5h"]
-                || (geminiGroup && [window isEqual:@"5h"]);
+            BOOL weekly = [identifier isEqual:(claude ? @"3p-weekly" : @"gemini-weekly")]
+                || (matchingGroup && [window isEqual:@"weekly"]);
+            BOOL fiveHour = [identifier isEqual:(claude ? @"3p-5h" : @"gemini-5h")]
+                || (matchingGroup && [window isEqual:@"5h"]);
             double remaining = 0;
             NSTimeInterval reset = 0;
-            if ((!weekly && !fiveHour) || !CLBReadNumber(bucket[@"remaining_fraction"], &remaining)
-                || !CLBTimestamp(bucket[@"reset_time"], &reset) || reset <= 0) continue;
+            if ((!weekly && !fiveHour) || !CLBReadNumber(bucket[@"remaining_fraction"], &remaining)) continue;
             remaining = fmin(100.0, fmax(0.0, remaining * 100.0));
+            if (!CLBTimestamp(bucket[@"reset_time"], &reset) || reset <= 0) {
+                if (claude && fiveHour && (!bucket[@"reset_time"] || bucket[@"reset_time"] == NSNull.null))
+                    fiveHourWithoutReset = @(remaining);
+                continue;
+            }
             limits[weekly ? @"secondary" : @"primary"] = @{
                 @"used_percent": @(100.0 - remaining),
                 @"window_minutes": @(weekly ? 10080 : 300),
@@ -226,10 +310,27 @@ CLBQuotaSnapshot *CLBQuotaSnapshotFromAgyUsage(NSDictionary *payload, NSTimeInte
             };
         }
     }
-    return CLBSnapshotFromLimits(limits, now, now);
+    CLBQuotaSnapshot *snapshot = CLBSnapshotFromLimits(limits, now, now);
+    if (snapshot && fiveHourWithoutReset && !snapshot.hasFiveHourWindow) {
+        snapshot.hasFiveHourWindow = YES;
+        snapshot.fiveHourRemainingPercent = fiveHourWithoutReset.doubleValue;
+        snapshot.fiveHourUsedPercent = 100.0 - snapshot.fiveHourRemainingPercent;
+        snapshot.fiveHourWindowMinutes = 300;
+        snapshot.fiveHourResetAt = 0;
+    }
+    return snapshot;
 }
 
-CLBQuotaSnapshot *CLBReadLatestGeminiQuota(NSError **error) {
+CLBQuotaSnapshot *CLBQuotaSnapshotFromAgyUsage(NSDictionary *payload, NSTimeInterval now) {
+    return CLBQuotaSnapshotFromAgyGroup(payload, now, NO);
+}
+CLBQuotaSnapshot *CLBQuotaSnapshotFromAgyClaudeUsage(NSDictionary *payload, NSTimeInterval now) {
+    return CLBQuotaSnapshotFromAgyGroup(payload, now, YES);
+}
+
+void CLBReadLatestAgyQuotas(CLBQuotaSnapshot **geminiSnapshot, CLBQuotaSnapshot **claudeSnapshot, NSError **error) {
+    if (geminiSnapshot) *geminiSnapshot = nil;
+    if (claudeSnapshot) *claudeSnapshot = nil;
     if (error) *error = nil;
     NSFileManager *files = NSFileManager.defaultManager;
     NSString *executable = @"/opt/homebrew/bin/agy";
@@ -242,7 +343,7 @@ CLBQuotaSnapshot *CLBReadLatestGeminiQuota(NSError **error) {
     }
     if (!executable) {
         if (error) *error = CLBAccountError(@"未找到 agy 命令");
-        return nil;
+        return;
     }
     NSTask *task = [NSTask new];
     task.executableURL = [NSURL fileURLWithPath:executable];
@@ -253,7 +354,7 @@ CLBQuotaSnapshot *CLBReadLatestGeminiQuota(NSError **error) {
     NSError *launchError = nil;
     if (![task launchAndReturnError:&launchError]) {
         if (error) *error = launchError;
-        return nil;
+        return;
     }
     dispatch_semaphore_t outputDone = dispatch_semaphore_create(0);
     __block NSData *output = nil;
@@ -271,15 +372,25 @@ CLBQuotaSnapshot *CLBReadLatestGeminiQuota(NSError **error) {
     if (timeout) {
         kill(task.processIdentifier, SIGKILL);
         if (error) *error = CLBAccountError(@"Gemini 额度查询超时");
-        return nil;
+        return;
     }
     if (dispatch_semaphore_wait(outputDone, deadline) != 0 || task.terminationStatus != 0) {
         if (error) *error = CLBAccountError(@"Gemini 额度查询失败");
-        return nil;
+        return;
     }
     id payload = [NSJSONSerialization JSONObjectWithData:output options:0 error:nil];
-    CLBQuotaSnapshot *snapshot = CLBQuotaSnapshotFromAgyUsage(payload, NSDate.date.timeIntervalSince1970);
-    if (!snapshot && error) *error = CLBAccountError(@"Gemini 没有返回可用的周额度");
+    NSTimeInterval now = NSDate.date.timeIntervalSince1970;
+    CLBQuotaSnapshot *gemini = CLBQuotaSnapshotFromAgyUsage(payload, now);
+    CLBQuotaSnapshot *claude = CLBQuotaSnapshotFromAgyClaudeUsage(payload, now);
+    if (geminiSnapshot) *geminiSnapshot = gemini;
+    if (claudeSnapshot) *claudeSnapshot = claude;
+    if (!gemini && !claude && error) *error = CLBAccountError(@"agy 没有返回可用的周额度");
+}
+
+CLBQuotaSnapshot *CLBReadLatestGeminiQuota(NSError **error) {
+    CLBQuotaSnapshot *snapshot = nil;
+    CLBReadLatestAgyQuotas(&snapshot, NULL, error);
+    if (!snapshot && error && !*error) *error = CLBAccountError(@"Gemini 没有返回可用的周额度");
     return snapshot;
 }
 
@@ -378,8 +489,8 @@ NSInteger CLBCurrentPeriodForCycle(NSTimeInterval now,
                                    NSTimeInterval resetAt,
                                    NSInteger windowMinutes) {
     NSTimeInterval cycleStart = resetAt - windowMinutes * 60.0;
-    NSInteger period = (NSInteger)floor((now - cycleStart) / 86400.0) + 1;
-    return MIN(7, MAX(1, period));
+    double period = floor((now - cycleStart) / 86400.0) + 1;
+    return (NSInteger)fmin(7.0, fmax(1.0, period));
 }
 
 NSString *CLBQuotaCycleIdentity(NSTimeInterval resetAt, NSInteger windowMinutes) {

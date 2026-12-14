@@ -16,6 +16,21 @@ trap 'rm -rf "$selftest_home"' EXIT
 
 required_files=(
   "$project_dir/Sources/WebMenuApp.m"
+  "$project_dir/Sources/CLBWebMenuDelegateInternal.h"
+  "$project_dir/Sources/CLBPanelInteraction.h"
+  "$project_dir/Sources/CLBPanelInteraction.m"
+  "$project_dir/Sources/CLBSelfTest.h"
+  "$project_dir/Sources/CLBSelfTest.m"
+  "$project_dir/Sources/CLBPlanningModel.h"
+  "$project_dir/Sources/CLBPlanningModel.m"
+  "$project_dir/Sources/CLBStatusBarView.h"
+  "$project_dir/Sources/CLBStatusBarView.m"
+  "$project_dir/Sources/CLBPanelViews.h"
+  "$project_dir/Sources/CLBPanelViews.m"
+  "$project_dir/Sources/CLBProvider.h"
+  "$project_dir/Sources/CLBProvider.m"
+  "$project_dir/Sources/CLBSettingsMenu.h"
+  "$project_dir/Sources/CLBSettingsMenu.m"
   "$project_dir/Sources/QuotaReader.h"
   "$project_dir/Sources/QuotaReader.m"
   "$project_dir/Resources/WebInfo.plist"
@@ -39,11 +54,24 @@ clang \
   -Werror \
   -framework AppKit \
   -framework Foundation \
+  -I "$project_dir/Sources" \
   "$project_dir/Sources/WebMenuApp.m" \
+  "$project_dir/Sources/CLBPanelInteraction.m" \
+  "$project_dir/Sources/CLBSelfTest.m" \
+  "$project_dir/Sources/CLBPlanningModel.m" \
+  "$project_dir/Sources/CLBStatusBarView.m" \
+  "$project_dir/Sources/CLBPanelViews.m" \
+  "$project_dir/Sources/CLBProvider.m" \
+  "$project_dir/Sources/CLBSettingsMenu.m" \
   "$project_dir/Sources/QuotaReader.m" \
   -o "$build_dir/$executable"
 
-CFFIXED_USER_HOME="$selftest_home" "$build_dir/$executable" --self-test
+selftest_output="$(CFFIXED_USER_HOME="$selftest_home" "$build_dir/$executable" --self-test)"
+print -r -- "$selftest_output"
+[[ "$selftest_output" == *"WebMenuApp self-test: PASS"* ]] || {
+  print -u2 "隔离自测未报告完成，构建中止"
+  exit 1
+}
 cp "$build_dir/$executable" "$contents_dir/MacOS/$executable"
 cp "$project_dir/Resources/WebInfo.plist" "$contents_dir/Info.plist"
 cp "$project_dir/Resources/HuazhouAppIcon.icns" "$contents_dir/Resources/HuazhouAppIcon.icns"

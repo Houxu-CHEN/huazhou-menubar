@@ -288,6 +288,86 @@ static void testAgyUsage(void) {
     snapshot = CLBQuotaSnapshotFromAgyUsage(payload(@[@{@"id": @"gemini-weekly",
         @"remaining_fraction": @1.5, @"reset_time": @"2026-12-16T08:58:41Z"}]), now);
     expect(snapshot.remainingPercent == 100.0, @"agy clamps remaining percentage");
+    NSDictionary *claudePayload = @{@"status": @"SUCCESS", @"command": @{@"data": @{@"groups": @[
+        @{@"name": @"Claude and GPT models", @"buckets": @[
+            @{@"id": @"3p-weekly", @"remaining_fraction": @0.6, @"reset_time": @"2026-12-16T08:58:41Z"},
+            @{@"id": @"3p-5h", @"remaining_fraction": @0.35, @"reset_time": NSNull.null}
+        ]}]}}};
+    snapshot = CLBQuotaSnapshotFromAgyClaudeUsage(claudePayload, now);
+    expect(snapshot && snapshot.hasFiveHourWindow && snapshot.fiveHourWindowMinutes == 300
+        && snapshot.fiveHourResetAt == 0 && fabs(snapshot.fiveHourRemainingPercent - 35) < 0.001
+        && fabs(snapshot.fiveHourUsedPercent - 65) < 0.001, @"agy Claude reads five-hour quota without reset");
+}
+
+static void testClaudeUsage(void) {
+    NSTimeInterval now = 1797142000;
+    CLBQuotaSnapshot *snapshot = CLBQuotaSnapshotFromClaudeUsage(@{
+        @"source": @"mock", @"updated_at": @1797141000,
+        @"weekly": @{@"used_percent": @28.0, @"window_minutes": @10080, @"resets_at": @1797600000},
+        @"five_hour": @{@"used_percent": @35.0, @"window_minutes": @300, @"resets_at": @1797160000}
+    }, now);
+    expect(snapshot && snapshot.usedPercent == 28 && snapshot.remainingPercent == 72
+        && snapshot.windowMinutes == 10080 && snapshot.resetAt == 1797600000
+        && snapshot.snapshotTimestamp == 1797141000
+        && [snapshot.cycleIdentity isEqualToString:@"1797600000.000:10080"],
+        @"Claude standard weekly window and update time");
+    expect(snapshot.hasFiveHourWindow && snapshot.fiveHourUsedPercent == 35
+        && snapshot.fiveHourRemainingPercent == 65 && snapshot.fiveHourResetAt == 1797160000
+        && snapshot.fiveHourWindowMinutes == 300, @"Claude standard five-hour window");
+    snapshot = CLBQuotaSnapshotFromClaudeUsage(@{
+        @"secondary": @{@"remaining_percent": @62.5, @"resets_at": @"2026-12-16T08:58:41Z"},
+        @"primary": @{@"remaining_fraction": @0.25, @"resets_at": @"2026-12-11T12:49:30.500Z"}
+    }, now);
+    expect(snapshot && snapshot.usedPercent == 37.5 && snapshot.remainingPercent == 62.5
+        && snapshot.windowMinutes == 10080 && snapshot.resetAt == 1797411521
+        && snapshot.snapshotTimestamp == now, @"Claude secondary alias, ISO reset and defaults");
+    expect(snapshot.hasFiveHourWindow && snapshot.fiveHourRemainingPercent == 25
+        && snapshot.fiveHourWindowMinutes == 300 && snapshot.fiveHourResetAt == 1796993370.5,
+        @"Claude primary alias and fractional ISO reset");
+    NSDictionary *weekly = @{@"used_percent": @0, @"window_minutes": @1440, @"resets_at": @1797600000};
+    snapshot = CLBQuotaSnapshotFromClaudeUsage(@{
+        @"weekly": weekly,
+        @"five_hour": @{@"remaining_percent": @101, @"resets_at": @1797160000}
+    }, now);
+    expect(snapshot && snapshot.windowMinutes == 1440 && !snapshot.hasFiveHourWindow,
+        @"Claude accepts an explicit weekly length and ignores an unusable optional window");
+    for (NSDictionary *window in @[
+        @{@"remaining_fraction": @1.5, @"resets_at": @1797600000},
+        @{@"used_percent": @YES, @"resets_at": @1797600000},
+        @{@"used_percent": @28, @"resets_at": @"invalid"},
+        @{@"used_percent": @28, @"window_minutes": @0, @"resets_at": @1797600000}
+    ]) {
+        expect(CLBQuotaSnapshotFromClaudeUsage(@{@"weekly": window}, now) == nil,
+            @"Claude rejects an invalid required window");
+    }
+    expect(CLBQuotaSnapshotFromClaudeUsage(@{@"five_hour": weekly}, now) == nil,
+        @"Claude requires a weekly window");
+}
+
+static void testClaudeFile(void) {
+    NSFileManager *files = NSFileManager.defaultManager;
+    NSString *directory = [@"/private/tmp" stringByAppendingPathComponent:
+        [@"huazhou-claude-reader-" stringByAppendingString:NSUUID.UUID.UUIDString]];
+    NSURL *url = [NSURL fileURLWithPath:[directory stringByAppendingPathComponent:@"claude-quota.json"]];
+    expect([files createDirectoryAtPath:directory withIntermediateDirectories:NO attributes:nil error:nil],
+        @"create isolated Claude fixture directory");
+    @try {
+        NSError *error = nil;
+        expect(!CLBReadLatestClaudeQuota(url, &error) && [error.localizedDescription containsString:@"未检测到 Claude"],
+            @"missing explicit Claude file returns a local read error");
+        expect([@"{" writeToURL:url atomically:YES encoding:NSUTF8StringEncoding error:nil], @"write corrupt Claude fixture");
+        expect(!CLBReadLatestClaudeQuota(url, &error) && [error.localizedDescription containsString:@"JSON 无法解析"],
+            @"malformed Claude JSON returns a parsing error");
+        expect([@"{}" writeToURL:url atomically:YES encoding:NSUTF8StringEncoding error:nil], @"write incomplete Claude fixture");
+        expect(!CLBReadLatestClaudeQuota(url, &error) && [error.localizedDescription containsString:@"周额度窗口"],
+            @"Claude JSON without a weekly window returns a schema error");
+        expect([@"{\"weekly\":{\"used_percent\":30,\"resets_at\":1797600000}}"
+            writeToURL:url atomically:YES encoding:NSUTF8StringEncoding error:nil], @"write valid Claude fixture");
+        CLBQuotaSnapshot *snapshot = CLBReadLatestClaudeQuota(url, &error);
+        expect(snapshot && snapshot.remainingPercent == 70 && !error, @"read a Claude file through its explicit URL");
+    } @finally {
+        [files removeItemAtPath:directory error:nil];
+    }
 }
 
 static int printLiveSnapshot(void) {
@@ -315,8 +395,22 @@ static int printLiveSnapshot(void) {
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         if (argc == 2 && strcmp(argv[1], "--live") == 0) return printLiveSnapshot();
+        if (argc == 3 && strcmp(argv[1], "--claude-fixture") == 0) {
+            NSURL *url = [NSURL fileURLWithPath:@(argv[2])];
+            NSError *error = nil;
+            CLBQuotaSnapshot *snapshot = CLBReadLatestClaudeQuota(url, &error);
+            if (!snapshot) {
+                fprintf(stderr, "%s\n", error.localizedDescription.UTF8String);
+                return 1;
+            }
+            printf("Claude fixture: weekly used %.2f%%, five-hour used %.2f%%\n",
+                snapshot.usedPercent, snapshot.fiveHourUsedPercent);
+            return 0;
+        }
         runSyntheticTests();
         testAgyUsage();
+        testClaudeUsage();
+        testClaudeFile();
         printf("QuotaReaderTests: PASS (%d checks)\n", checks);
     }
     return 0;

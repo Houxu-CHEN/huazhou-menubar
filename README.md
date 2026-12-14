@@ -75,16 +75,17 @@
 
 ## 状态栏与面板
 
-状态栏显示周额度、日额度（或五小时额度）和五小时计时值，默认使用倒计时，并支持同时查看 **Codex** 与 **Gemini** 两个模型的额度。弹出面板顶部提供 `Codex / Gemini` 切换器，两家共用同一套卡片化规划界面，各自的日期规划、保留比例与草稿互不干扰、独立持久化。
+状态栏显示周额度、日额度（或五小时额度）和五小时计时值，默认使用倒计时。可独立显示 **Codex**、**Gemini** 或 **Claude**，也可同时查看 Codex 与 Gemini。弹出面板顶部提供 `Codex / Gemini / Claude` 切换器，三家的日期规划、保留比例与草稿独立保存。
 
 通过状态栏右键菜单的「设置」子菜单，或展开面板左下角的齿轮按钮，可以按三组独立选项自由组合：
 
 - **显示模型**：
   - 独立勾选 **显示 Codex** / **显示 Gemini**（支持仅显示 Codex、仅显示 Gemini，或同时显示两者）
+  - 选择 **仅显示 Claude** 可把菜单栏和规划面板切换到 Claude
   - 双模型排布可选 **同屏（双色/中缝）** 或 **定时轮转**（每 5 秒轮换）
   - 同屏模式下，环形样式将左右半环分为 12–6 点 Codex / 6–12 点 Gemini（统一从 12 点顶部开始消耗，顶部与底部留有明显缺口），电池样式在同一电池内以上下双条加明显中缝区分；双模型模式在 5h 时钟旁显示当前模型几何来源图标（六瓣花结 / 四角星）
 - **额度口径**：
-  - **Codex 显示** 与 **Gemini 显示** 可各自独立选择 `日额度` 或 `5h 额度`
+  - 各模型可独立选择 `日额度` 或 `5h 额度`，Claude 继续使用 **Claude (3P) 显示** 菜单中的设置
   - `周`：本周额度快照的剩余比例；`日`：按照个人规划计算的今日余额；`5h`：官方五小时额度快照的剩余比例（缺失时显示 `—`，不会合成数值）
 - **外观与配色**：
   - 图标形态支持 **电池样式** / **环形样式**
@@ -124,12 +125,35 @@
 
 - **Codex 额度**：优先通过本机 `~/.codex/auth.json` 查询账户额度接口，并在不可用时回退只读扫描 `~/.codex/sessions/**/*.jsonl` 中的 `event_msg → token_count → rate_limits`（优先选择 `limit_id=codex` 的账户级记录）。
 - **Gemini 额度**：在独立后台队列中调用本机 `agy usage --json`（带超时保护），解析 `Gemini Models` 的周窗口与 5 小时窗口；命令不可用或失败时保留上次有效缓存或显示 `—`，不阻塞 Codex 刷新。
+- **Claude 额度**读取本机 `~/Library/Application Support/io.github.Houxu-CHEN.Huazhou/claude-quota.json`。可以给划粥进程设置 `HUAZHOU_CLAUDE_QUOTA_FILE` 指定其他路径。默认文件缺失时尝试从 `agy` 取得 Claude 额度。Gemini 的第三方额度继续读取 `agy`。
 - 划粥不会上传会话内容，也不会把会话文件或凭据复制进 App。用户的日期规划、保留额度、显示模式与色调偏好仅保存在本机 `UserDefaults` 中。
 
 相关实现：
 
 - [QuotaReader.m](CodexLimitBar/Sources/QuotaReader.m)
 - [WebMenuApp.m](CodexLimitBar/Sources/WebMenuApp.m)
+
+### Claude 额度接口和模拟器
+
+```json
+{
+  "source": "mock",
+  "weekly": {"used_percent": 28, "window_minutes": 10080, "resets_at": 1797600000},
+  "five_hour": {"used_percent": 35, "window_minutes": 300, "resets_at": 1797160000},
+  "updated_at": 1797142000
+}
+```
+
+`weekly` 是必需窗口，`five_hour` 可以省略。也可分别使用 `secondary` 和 `primary`。窗口可以提供 `used_percent`、`remaining_percent`（均为 0–100）或 `remaining_fraction`（0–1）。`resets_at` 接受 Unix 秒或 ISO-8601 时间，`window_minutes` 缺省时分别为 10080 和 300。`updated_at` 缺省时使用读取时间。`source` 是可选的来源说明。
+
+从仓库根目录启动模拟器。浏览器面板默认在 `http://127.0.0.1:18492`，调整控件后即写入文件。
+
+```sh
+python3 CodexLimitBar/tools/claude-quota-simulator.py
+python3 CodexLimitBar/tools/claude-quota-simulator.py --once --weekly-used 32 --five-hour-used 48 --weekly-reset-hours 96 --five-hour-reset-minutes 180
+```
+
+用 `--file` 或 `HUAZHOU_CLAUDE_QUOTA_FILE` 指定模拟器写入路径。Web 模式支持 `--port` 和 `--no-open`。写入方可在原子替换后发送分布式通知 `io.github.Houxu-CHEN.Huazhou.ClaudeQuotaDidChange` 以触发即时刷新。通知可附带绝对文件路径作为对象，划粥会检查它和当前读取路径是否一致。
 
 ## 构建
 
