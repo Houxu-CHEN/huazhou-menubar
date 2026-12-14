@@ -276,7 +276,7 @@ static BOOL CLBStatusHasClaudeTint(CLBBatteryStatusView *view) {
         NSRect cycleBounds = cycleCard.frame;
         NSArray<NSView *> *cycleContents = @[
             _cycleStartValue, _cycleArrowValue, _cycleEndValue, _chartView,
-            _thirdPartyQuotaValue, calendarTitle, _dailyChartView, _workdayCalendar
+            _thirdPartyQuotaValue, calendarTitle, _clearWorkdaysButton, _dailyChartView, _workdayCalendar
         ];
         for (NSView *view in cycleContents) {
             if (view == _thirdPartyQuotaValue && view.hidden) continue;
@@ -827,6 +827,18 @@ static BOOL CLBStatusHasClaudeTint(CLBBatteryStatusView *view) {
     levelButtonPassed = levelButtonPassed && !_workdayDecreaseButtons[0].enabled
         && [_workdayButtons[0].accessibilityIdentifier isEqual:@"Huazhou.workday.1"]
         && [_workdayButtons[0].accessibilityLabel containsString:@"低档"];
+    [_clearWorkdaysButton performClick:nil];
+    levelButtonPassed = levelButtonPassed && _hasPlanningDraft
+        && _workdayDraftMask == 0
+        && CLBSumDays(_allocationDraft, 7) == 0.0
+        && _cancelPlanningButton.enabled
+        && !_confirmPlanningButton.enabled
+        && !_clearWorkdaysButton.enabled;
+    [self increaseWorkdayLevel:_workdayIncreaseButtons[0]];
+    levelButtonPassed = levelButtonPassed && _workdayDraftMask == 1
+        && _allocationDraft.dayLevels[0] == 1
+        && _confirmPlanningButton.enabled
+        && _clearWorkdaysButton.enabled;
     _allocationDraft = beforeSingleDayBoundary;
     _workdayDraftMask = beforeSingleDayMask;
     _reserveDraft = beforeSingleDayReserve;

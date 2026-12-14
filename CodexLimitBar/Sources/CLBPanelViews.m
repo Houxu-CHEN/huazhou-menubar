@@ -296,14 +296,15 @@ int CLBRenderBarSample(double used, NSString *path) {
 @implementation CLBConfirmButton
 - (void)drawRect:(NSRect)dirtyRect {
     (void)dirtyRect;
+    CGFloat radius = self.customCornerRadius > 0.0 ? self.customCornerRadius : 8.0;
     NSBezierPath *path = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(self.bounds, 0.5, 1)
-                                                        xRadius:8 yRadius:8];
+                                                        xRadius:radius yRadius:radius];
     BOOL highlighted = self.enabled && self.cell.isHighlighted;
     NSColor *fillColor = nil;
     NSColor *textColor = nil;
     if (self.secondary) {
         fillColor = [NSColor.labelColor colorWithAlphaComponent:
-            !self.enabled ? 0.04 : (highlighted ? 0.14 : 0.08)];
+            !self.enabled ? 0.03 : (highlighted ? 0.14 : 0.075)];
         textColor = self.enabled ? NSColor.labelColor : NSColor.tertiaryLabelColor;
     } else {
         if (!self.enabled) {

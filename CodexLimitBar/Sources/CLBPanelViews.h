@@ -26,6 +26,7 @@
 
 @interface CLBConfirmButton : NSButton
 @property(nonatomic) BOOL secondary;
+@property(nonatomic) CGFloat customCornerRadius;
 @end
 
 @interface CLBStepButton : NSButton

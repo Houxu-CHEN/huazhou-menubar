@@ -205,11 +205,25 @@
     [content addSubview:_fiveHourDialView];
 
     NSTextField *calendarLabel = [self labelWithString:@"每日用量"
-                                                 frame:NSMakeRect(14, 308, 100, 16)
+                                                 frame:NSMakeRect(14, 308, 56, 16)
                                                   font:[NSFont systemFontOfSize:12.0 weight:NSFontWeightSemibold]];
     [content addSubview:calendarLabel];
+    CLBConfirmButton *clearButton = [[CLBConfirmButton alloc] initWithFrame:NSMakeRect(72, 307, 38, 18)];
+    clearButton.secondary = YES;
+    clearButton.customCornerRadius = 5.5;
+    clearButton.title = @"清零";
+    clearButton.target = self;
+    clearButton.action = @selector(clearAllWorkdaysDraft:);
+    clearButton.bordered = NO;
+    clearButton.focusRingType = NSFocusRingTypeNone;
+    clearButton.font = [NSFont systemFontOfSize:10.0 weight:NSFontWeightMedium];
+    clearButton.toolTip = @"将 7 天每日用量草稿全部置零";
+    clearButton.accessibilityLabel = @"将每日用量草稿全部清零";
+    clearButton.accessibilityIdentifier = @"Huazhou.workday.clearAll";
+    _clearWorkdaysButton = clearButton;
+    [content addSubview:_clearWorkdaysButton];
     NSTextField *chartLegend = [self labelWithString:@""
-                                               frame:NSMakeRect(156, 309, 130, 14)
+                                               frame:NSMakeRect(166, 309, 120, 14)
                                                 font:[NSFont systemFontOfSize:9.5 weight:NSFontWeightMedium]];
     chartLegend.alignment = NSTextAlignmentRight;
     chartLegend.accessibilityElement = NO;
@@ -635,19 +649,25 @@
 
 - (void)updatePlanControls {
     NSUInteger draftMask = _hasPlanningDraft ? _workdayDraftMask : _workdayMask;
+    BOOL hasSelectedDay = CLBWorkdayCount(draftMask) > 0;
     NSInteger draftReserve = _hasPlanningDraft
-        ? CLBValidReservePercentForMask(_reserveDraft, draftMask)
+        ? (hasSelectedDay ? CLBValidReservePercentForMask(_reserveDraft, draftMask)
+                          : MIN(99, MAX(0, _reserveDraft)))
         : _reservePreference;
     BOOL dirty = _hasPlanningDraft && !CLBAllocationsEqual(_allocationDraft, _allocation);
-    _planningStatus.stringValue = dirty ? @"规划草稿尚未确认" : @"";
+    _planningStatus.stringValue = dirty
+        ? (hasSelectedDay ? @"规划草稿尚未确认" : @"已全部清零，请至少选择 1 天")
+        : @"";
     _planningStatus.accessibilityLabel = _planningStatus.stringValue;
     _cancelPlanningButton.hidden = !dirty;
     _cancelPlanningButton.enabled = dirty;
-    _confirmPlanningButton.enabled = dirty;
+    _confirmPlanningButton.enabled = dirty && hasSelectedDay;
+    _clearWorkdaysButton.enabled = hasSelectedDay;
+    [_clearWorkdaysButton setNeedsDisplay:YES];
     _confirmPlanningButton.frame = dirty
         ? NSMakeRect(154, 51, 132, 28)
         : NSMakeRect(14, 51, 272, 28);
-    NSInteger maximumReserve = CLBMaximumReservePercentForMask(draftMask);
+    NSInteger maximumReserve = hasSelectedDay ? CLBMaximumReservePercentForMask(draftMask) : 99;
     _reserveSlider.minValue = 0.0;
     _reserveSlider.maxValue = maximumReserve;
     _reserveSlider.integerValue = draftReserve;
@@ -658,14 +678,14 @@
     _reserveDraftValue.accessibilityLabel = [NSString stringWithFormat:
         @"保留额度草稿%ld%%", (long)draftReserve];
     if (_hasCachedQuota) {
-        CLBAllocation previewAllocation = dirty ? _allocationDraft : _allocation;
+        CLBAllocation previewAllocation = (dirty && hasSelectedDay) ? _allocationDraft : _allocation;
         CLBQuotaPlan previewPlan = CLBMakePlan(
             _cachedUsedPercent, _cachedCurrentPeriod, previewAllocation
         );
         _chartView.plan = previewPlan;
         _chartView.displayedAllocation = previewAllocation;
         [_chartView setNeedsDisplay:YES];
-        [self updateChartAccessibilityForPlan:previewPlan preview:dirty];
+        [self updateChartAccessibilityForPlan:previewPlan preview:(dirty && hasSelectedDay)];
         [self updatePrimaryMetricForPlan:previewPlan];
         _todayValue.textColor = CLBStatusTodayColor(previewPlan);
         _tierValue.stringValue = CLBTierName(previewPlan.tier);
@@ -687,10 +707,31 @@
 
 - (void)changeReserveDraft:(NSSlider *)sender {
     [self beginPlanningDraftIfNeeded];
-    _reserveDraft = CLBValidReservePercentForMask(lround(sender.doubleValue), _workdayDraftMask);
-    _allocationDraft = CLBScaleAllocationToReserve(_allocationDraft, _reserveDraft);
+    if (CLBWorkdayCount(_workdayDraftMask) == 0) {
+        _reserveDraft = MIN(99, MAX(0, lround(sender.doubleValue)));
+        _allocationDraft.reserve = _reserveDraft;
+    } else {
+        _reserveDraft = CLBValidReservePercentForMask(lround(sender.doubleValue), _workdayDraftMask);
+        _allocationDraft = CLBScaleAllocationToReserve(_allocationDraft, _reserveDraft);
+    }
     [self updatePlanControls];
     [_panel makeFirstResponder:sender.enabled ? sender : nil];
+}
+
+- (void)clearAllWorkdaysDraft:(id)sender {
+    (void)sender;
+    NSUInteger shownMask = _hasPlanningDraft ? _workdayDraftMask : _workdayMask;
+    if (CLBWorkdayCount(shownMask) == 0) return;
+    [self beginPlanningDraftIfNeeded];
+    _workdayDraftMask = 0;
+    _allocationDraft.workdayMask = 0;
+    _allocationDraft.segmentCount = 0;
+    for (NSInteger index = 0; index < 7; index++) {
+        _allocationDraft.dayLevels[index] = 0;
+        _allocationDraft.dayQuotas[index] = 0.0;
+    }
+    [self updatePlanControls];
+    [_panel makeFirstResponder:nil];
 }
 
 - (void)changeWorkday:(NSButton *)sender {
@@ -738,6 +779,7 @@
 - (void)confirmPlanningDraft:(id)sender {
     (void)sender;
     if (!_hasPlanningDraft) return;
+    if (CLBWorkdayCount(_workdayDraftMask) == 0) return;
     if (_planningDraftOfficialIdentity.length > 0
         && ![_planningDraftOfficialIdentity isEqualToString:_cachedCycleIdentity]) {
         _hasPlanningDraft = NO;
