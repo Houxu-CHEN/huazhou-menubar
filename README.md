@@ -1,39 +1,50 @@
-# Huazhou
+# Huazhou (划粥)
 
 **English** | [简体中文](README.zh-CN.md)
 
-Huazhou is a native macOS menu bar app for planning Codex usage across the current seven day quota cycle. Choose the days you expect to work, reserve a portion for unexpected tasks, and keep an eye on your weekly and daily balance.
+Huazhou is a native macOS menu bar app (Objective-C / AppKit) for pacing weekly AI coding quotas (**Codex**, **Gemini**, and **Claude**) across a 7-day cycle so you never burn through your weekly allowance mid-week.
 
-## Features
+<p align="center">
+  <img src="docs/images/huazhou-ui-en.png" alt="Huazhou quota panel (English)" width="320" />
+</p>
 
-- Plan usage across the current quota cycle; daily allocations are calculated from the selected days.
-- Keep a configurable reserve for work outside your plan.
-- View weekly, daily, and five hour quota data in the menu bar and popover.
-- Monitor Codex, Gemini, and Claude with independent planning settings.
-- Choose the app language in Settings: follow macOS, Simplified Chinese, or English.
+## Highlights
+
+- **Visual 7-Day Quota Planner**:
+  - Set each day's target tier (**Off / Low / Med / High**, defaulting to **Med**) with `+` / `−` steppers and watch the **absolute-height daily bar chart** and **cumulative integral curve** update live.
+  - One-click presets right above the chart: **Clear** (zero out draft), **Med** (reset all 7 days to medium), and **Copy ▾** (copy another model's confirmed schedule & reserve).
+  - Reserve slider for unexpected tasks, draft preview with **Cancel / Apply**, and **Undo** after replanning.
+- **Unified Menu Bar Status Windows**:
+  - Pick any combination of **Day**, **5h**, and **Week** once in Settings (`Status Windows`) — applied uniformly across all visible models.
+  - Fixed-width tabular slots keep rings, batteries, and the 5-hour clock rock-steady with zero horizontal jitter.
+  - Supports **Battery** or **Ring** styles, **Color** or **Mono** modes, **Split** or **Rotate** multi-model layouts, and per-model accent colors (reflected in both the menu bar and the panel's quota bars).
+- **Independent Models & 3P Claude Tracking**:
+  - Show or hide **Codex**, **Gemini**, and **Claude** independently; hiding official Claude removes its tab from the panel without affecting **3P Claude** tracking inside Gemini.
+- **Instant Bilingual Switching**:
+  - Switch between **System**, **中文**, and **English** live in Settings without restarting.
 
 ## Requirements
 
-- macOS 13 or later. The app has been tested on Apple silicon; Intel has not been verified.
+- macOS 13 or later (tested on Apple Silicon; Intel has not been verified).
 - Xcode Command Line Tools to build from source.
-- Codex local quota data for Codex monitoring. Gemini monitoring also requires the `agy` CLI to be installed and signed in.
+- Local Codex quota data for Codex monitoring; `agy` CLI (`agy usage --json`) installed and signed in for Gemini monitoring; optional local JSON snapshot for Claude.
 
-## Build
+## Build & Run
 
 ```sh
 zsh CodexLimitBar/scripts/build-web-app.sh
 open 'CodexLimitBar/dist/划粥.app'
 ```
 
-The build runs the native self test, checks the app bundle, signs it locally, and verifies the signature. It does not create a notarized distribution. macOS may ask you to confirm the first launch in Finder.
+The build compiles with `-Wall -Wextra -Werror`, runs isolated native self-tests, checks bundle hygiene, ad-hoc signs the app, and runs strict `codesign --verify`.
 
-## Data and privacy
+## Data & Privacy
 
-Huazhou reads quota data from local Codex files and, when available, the local account quota endpoint. Gemini usage is read by running `agy usage --json`. Claude quota data can be read from a local JSON file. Planning preferences are stored in macOS UserDefaults. Huazhou does not upload conversation content or package local session files and credentials in the app.
-
-Huazhou is an independent project and is not affiliated with or endorsed by OpenAI, Google, or Anthropic. Product names and trademarks belong to their respective owners. Quota data formats and local CLI behavior may change without notice.
-
-For security or privacy issues, see [SECURITY.md](SECURITY.md). Please do not include session files, credentials, or identifying account information in an issue.
+- Reads local quota snapshots / local account quota endpoints and `agy usage --json`.
+- Stores planning preferences locally in macOS `UserDefaults`.
+- Never uploads conversation content and never packages session files, JSONL logs, or credentials inside the app bundle.
+- Independent open-source project, not affiliated with or endorsed by OpenAI, Google, or Anthropic.
+- For security or privacy reports, see [SECURITY.md](SECURITY.md).
 
 ## License
 
