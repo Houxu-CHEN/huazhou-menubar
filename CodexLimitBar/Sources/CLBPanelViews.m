@@ -142,9 +142,9 @@
     CGFloat plotHeight = MAX(1.0, height - topPad - bottomPad);
     CGFloat baselineY = bottomPad;
 
-    // Subtle Apple Charts horizontal gridlines (0%, 50%, 100%)
-    for (NSInteger line = 0; line < 3; line++) {
-        CGFloat y = baselineY + plotHeight * ((CGFloat)line / 2.0);
+    // Subtle Apple Charts horizontal gridlines (0, 低 1/3, 中 2/3, 高 3/3)
+    for (NSInteger line = 0; line <= 3; line++) {
+        CGFloat y = baselineY + plotHeight * ((CGFloat)line / 3.0);
         NSBezierPath *grid = [NSBezierPath bezierPath];
         [grid moveToPoint:NSMakePoint(0.0, y)];
         [grid lineToPoint:NSMakePoint(width, y)];
@@ -153,17 +153,15 @@
             CGFloat dash[2] = {2.0, 2.5};
             [grid setLineDash:dash count:2 phase:0.0];
         }
-        [[NSColor.separatorColor colorWithAlphaComponent:(line == 0 ? 0.38 : 0.22)] setStroke];
+        [[NSColor.separatorColor colorWithAlphaComponent:(line == 0 ? 0.38 : 0.20)] setStroke];
         [grid stroke];
     }
 
     double dailyPool = 0.0;
-    double maxDay = 0.0;
     double cumulative[7];
     for (NSInteger index = 0; index < 7; index++) {
         double value = MAX(0.0, self.displayedAllocation.dayQuotas[index]);
         dailyPool += value;
-        if (value > maxDay) maxDay = value;
         cumulative[index] = dailyPool;
     }
 
@@ -203,25 +201,22 @@
         [curve stroke];
     }
 
-    // 7-day vertical bar chart aligned with workday columns
-    double barScale = MAX(maxDay, dailyPool / 3.0);
-    if (barScale < 1.0) barScale = 1.0;
+    // 7-day vertical bar chart aligned with workday columns (absolute 0/1/2/3 level scale)
     CGFloat barWidth = 16.0;
     NSColor *dailyColor = CLBDailyColor();
     for (NSInteger index = 0; index < 7; index++) {
-        double value = MAX(0.0, self.displayedAllocation.dayQuotas[index]);
         NSInteger level = CLBClamp(self.displayedAllocation.dayLevels[index], 0, 3);
         CGFloat centerX = (columnWidth + 3.0) * index + columnWidth / 2.0;
         CGFloat barX = floor(centerX - barWidth / 2.0);
         BOOL isToday = (index == self.currentDayIndex);
 
-        if (level == 0 || value <= 0.01) {
+        if (level == 0) {
             NSRect zeroBar = NSMakeRect(barX, baselineY, barWidth, 2.0);
             NSBezierPath *zeroPath = [NSBezierPath bezierPathWithRoundedRect:zeroBar xRadius:1.0 yRadius:1.0];
             [[NSColor.labelColor colorWithAlphaComponent:0.12] setFill];
             [zeroPath fill];
         } else {
-            double ratio = CLBClamp(value / barScale, 0.0, 1.0);
+            double ratio = (double)level / 3.0;
             CGFloat barHeight = MAX(5.0, round(plotHeight * ratio));
             NSRect barRect = NSMakeRect(barX, baselineY, barWidth, barHeight);
             CGFloat radius = MIN(4.0, barHeight / 2.0);
