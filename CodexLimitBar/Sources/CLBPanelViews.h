@@ -11,11 +11,13 @@
 @property(nonatomic) BOOL hasQuota;
 @property(nonatomic) CLBQuotaPlan plan;
 @property(nonatomic) CLBAllocation displayedAllocation;
+@property(nonatomic, strong) NSColor *accentColor;
 @end
 
 @interface CLBDailyQuotaChartView : NSView
 @property(nonatomic) CLBAllocation displayedAllocation;
 @property(nonatomic) NSInteger currentDayIndex;
+@property(nonatomic, strong) NSColor *accentColor;
 @end
 
 @interface CLBKeyPanel : NSPanel
@@ -42,6 +44,7 @@
 @property(nonatomic, strong) NSButton *increaseButton;
 @property(nonatomic, strong) NSButton *decreaseButton;
 @property(nonatomic) NSInteger workingDayCount;
+@property(nonatomic, strong) NSColor *accentColor;
 @end
 
 FOUNDATION_EXPORT BOOL CLBWriteViewPNG(NSView *view, NSString *path);

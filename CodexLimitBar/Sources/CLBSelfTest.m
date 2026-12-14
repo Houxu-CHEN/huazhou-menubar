@@ -536,7 +536,8 @@ static BOOL CLBStatusHasClaudeTint(CLBBatteryStatusView *view) {
         && noReplanEntry
         && !_undoReplanButton.hidden
         && _undoReplanButton.enabled
-        && NSMinX(_undoReplanButton.frame) == 50.0
+        && NSMinX(_undoReplanButton.frame) == 14.0
+        && NSMaxX(_undoReplanButton.frame) <= NSMinX(_confirmPlanningButton.frame)
         && [_undoReplanButton.title isEqual:@"撤销再次规划"];
     [_undoReplanButton performClick:nil];
     undoUIPassed = undoUIPassed

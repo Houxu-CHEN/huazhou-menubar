@@ -664,6 +664,7 @@ static NSRect CLBTakeSettingsRow(NSRect *cursor, CGFloat x, CGFloat width, CGFlo
     [self.preferences setBool:NO forKey:CLBStatusMonochromeDefaultsKey];
     [self updateAgentColorMenus];
     [self updateProviderStatus];
+    [self updateWorkdayCalendar];
     [self syncSettingsPopover];
 }
 

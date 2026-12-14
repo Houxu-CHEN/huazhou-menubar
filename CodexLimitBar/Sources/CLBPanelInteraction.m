@@ -245,23 +245,13 @@
     _reuseWorkdaysButton = reuseButton;
     [content addSubview:_reuseWorkdaysButton];
 
-    NSTextField *chartLegend = [self labelWithString:@""
-                                               frame:NSMakeRect(202, 309, 84, 14)
-                                                font:[NSFont systemFontOfSize:9.5 weight:NSFontWeightMedium]];
-    chartLegend.alignment = NSTextAlignmentRight;
-    chartLegend.accessibilityElement = NO;
-    NSMutableParagraphStyle *legendStyle = [[NSMutableParagraphStyle alloc] init];
-    legendStyle.alignment = NSTextAlignmentRight;
-    NSMutableAttributedString *legendText = [[NSMutableAttributedString alloc] init];
-    NSDictionary *dotDaily = @{NSFontAttributeName: [NSFont systemFontOfSize:8.5], NSForegroundColorAttributeName: CLBDailyColor(), NSParagraphStyleAttributeName: legendStyle};
-    NSDictionary *dotCum = @{NSFontAttributeName: [NSFont systemFontOfSize:8.5], NSForegroundColorAttributeName: NSColor.controlAccentColor, NSParagraphStyleAttributeName: legendStyle};
-    NSDictionary *legendAttr = @{NSFontAttributeName: [NSFont systemFontOfSize:9.5 weight:NSFontWeightMedium], NSForegroundColorAttributeName: NSColor.secondaryLabelColor, NSParagraphStyleAttributeName: legendStyle};
-    [legendText appendAttributedString:[[NSAttributedString alloc] initWithString:@"● " attributes:dotDaily]];
-    [legendText appendAttributedString:[[NSAttributedString alloc] initWithString:@"每日  " attributes:legendAttr]];
-    [legendText appendAttributedString:[[NSAttributedString alloc] initWithString:@"● " attributes:dotCum]];
-    [legendText appendAttributedString:[[NSAttributedString alloc] initWithString:@"累计" attributes:legendAttr]];
-    chartLegend.attributedStringValue = legendText;
-    [content addSubview:chartLegend];
+    _chartLegend = [self labelWithString:@""
+                                   frame:NSMakeRect(202, 309, 84, 14)
+                                    font:[NSFont systemFontOfSize:9.5 weight:NSFontWeightMedium]];
+    _chartLegend.alignment = NSTextAlignmentRight;
+    _chartLegend.accessibilityElement = NO;
+    [self updateChartLegendWithColor:[self currentProviderAccentColor]];
+    [content addSubview:_chartLegend];
 
     _dailyChartView = [[CLBDailyQuotaChartView alloc] initWithFrame:NSMakeRect(14, 248, 272, 54)];
     _dailyChartView.displayedAllocation = _allocation;
@@ -365,9 +355,15 @@
     _confirmPlanningButton.enabled = NO;
     _confirmPlanningButton.accessibilityLabel = @"确认工作日期与保留额度";
     [content addSubview:_confirmPlanningButton];
-    _undoReplanButton = [NSButton buttonWithTitle:@"撤销再次规划"
-                                           target:self
-                                           action:@selector(undoReplan:)];
+    CLBConfirmButton *undoButton = [[CLBConfirmButton alloc] initWithFrame:NSMakeRect(14, 51, 132, 28)];
+    undoButton.secondary = YES;
+    undoButton.title = @"撤销再次规划";
+    undoButton.target = self;
+    undoButton.action = @selector(undoReplan:);
+    undoButton.bordered = NO;
+    undoButton.font = [NSFont systemFontOfSize:13.0 weight:NSFontWeightMedium];
+    undoButton.hidden = YES;
+    _undoReplanButton = undoButton;
     NSImage *settingsImage = [NSImage imageWithSystemSymbolName:@"gearshape"
                                   accessibilityDescription:@"设置"];
     _settingsButton = [NSButton buttonWithImage:settingsImage
@@ -399,10 +395,6 @@
     _clockDirectionControl.toolTip = @"切换 5 小时倒计时 / 已用时长";
     [content addSubview:_clockDirectionControl];
 
-    _undoReplanButton.frame = NSMakeRect(50, 36, 106, 27);
-    _undoReplanButton.bezelStyle = NSBezelStyleInline;
-    _undoReplanButton.font = [NSFont systemFontOfSize:13.0 weight:NSFontWeightMedium];
-    _undoReplanButton.hidden = YES;
     [content addSubview:_undoReplanButton];
     NSButton *quit = [NSButton buttonWithTitle:@"退出" target:self action:@selector(quit:)];
     quit.frame = NSMakeRect(242, 6, 44, 27);
@@ -608,10 +600,46 @@
     _workdayCalendar.hidden = NO;
 }
 
+- (NSColor *)currentProviderAccentColor {
+    CLBProviderID providerID = _contextProviderID ?: CLBProviderIDCodex;
+    CLBProviderContext *context = [self.providerRegistry contextForID:providerID];
+    if (!context) return CLBDailyColor();
+    id stored = [self.preferences objectForKey:context.provider.colorDefaultsKey];
+    NSInteger index = stored ? [stored integerValue] : context.provider.defaultColorIndex;
+    if (index < 0 || index > 7) index = context.provider.defaultColorIndex;
+    return CLBAgentColor(index);
+}
+
+- (void)updateChartLegendWithColor:(NSColor *)dailyColor {
+    if (!_chartLegend) return;
+    NSMutableParagraphStyle *legendStyle = [[NSMutableParagraphStyle alloc] init];
+    legendStyle.alignment = NSTextAlignmentRight;
+    NSMutableAttributedString *legendText = [[NSMutableAttributedString alloc] init];
+    NSDictionary *dotDaily = @{NSFontAttributeName: [NSFont systemFontOfSize:8.5],
+        NSForegroundColorAttributeName: dailyColor ?: CLBDailyColor(),
+        NSParagraphStyleAttributeName: legendStyle};
+    NSDictionary *dotCum = @{NSFontAttributeName: [NSFont systemFontOfSize:8.5],
+        NSForegroundColorAttributeName: [NSColor.labelColor colorWithAlphaComponent:0.58],
+        NSParagraphStyleAttributeName: legendStyle};
+    NSDictionary *legendAttr = @{NSFontAttributeName: [NSFont systemFontOfSize:9.5 weight:NSFontWeightMedium],
+        NSForegroundColorAttributeName: NSColor.secondaryLabelColor,
+        NSParagraphStyleAttributeName: legendStyle};
+    [legendText appendAttributedString:[[NSAttributedString alloc] initWithString:@"● " attributes:dotDaily]];
+    [legendText appendAttributedString:[[NSAttributedString alloc] initWithString:@"每日  " attributes:legendAttr]];
+    [legendText appendAttributedString:[[NSAttributedString alloc] initWithString:@"● " attributes:dotCum]];
+    [legendText appendAttributedString:[[NSAttributedString alloc] initWithString:@"累计" attributes:legendAttr]];
+    _chartLegend.attributedStringValue = legendText;
+}
+
 - (void)updateWorkdayCalendar {
     [self layoutWorkdayCalendar];
     NSUInteger mask = _hasPlanningDraft ? _workdayDraftMask : _workdayMask;
     CLBAllocation shown = _hasPlanningDraft ? _allocationDraft : _allocation;
+    NSColor *providerAccent = [self currentProviderAccentColor];
+    [self updateChartLegendWithColor:providerAccent];
+    _chartView.accentColor = providerAccent;
+    [_chartView setNeedsDisplay:YES];
+    _dailyChartView.accentColor = providerAccent;
     _dailyChartView.displayedAllocation = shown;
     _dailyChartView.currentDayIndex = (_hasCachedQuota && _cachedCycleStart > 0.0)
         ? (_cachedLocalTodayOrdinal - 1) : -1;
@@ -631,6 +659,7 @@
         NSString *levelName = levelNames[(NSUInteger)CLBClamp(level, 0, 3)];
         button.quotaLevel = level;
         button.quotaPercent = shown.dayQuotas[index];
+        button.accentColor = providerAccent;
         button.workingDayCount = CLBWorkdayCount(shown.workdayMask);
         button.increaseButton.enabled = level < 3;
         button.decreaseButton.enabled = level > 0 && !(level == 1 && button.workingDayCount <= 1);
@@ -747,6 +776,12 @@
     _planningStatus.accessibilityLabel = _planningStatus.stringValue;
     _cancelPlanningButton.hidden = !dirty;
     _cancelPlanningButton.enabled = dirty;
+    CLBPlanState currentPlanState = {.initial = _initialAllocation, .active = _allocation};
+    BOOL canUndo = _hasCachedQuota && CLBPlanStateHasUndo(currentPlanState);
+    BOOL showUndo = !dirty && canUndo;
+    _undoReplanButton.hidden = !showUndo;
+    _undoReplanButton.enabled = showUndo && CLBCanUndoPlanState(currentPlanState, _cachedExpired);
+    [_undoReplanButton setNeedsDisplay:YES];
     _confirmPlanningButton.enabled = dirty && hasSelectedDay;
     _clearWorkdaysButton.enabled = hasSelectedDay;
     [_clearWorkdaysButton setNeedsDisplay:YES];
@@ -759,7 +794,7 @@
     [_midLevelWorkdaysButton setNeedsDisplay:YES];
     _reuseWorkdaysButton.enabled = self.providerRegistry.contexts.count > 1;
     [_reuseWorkdaysButton setNeedsDisplay:YES];
-    _confirmPlanningButton.frame = dirty
+    _confirmPlanningButton.frame = (dirty || showUndo)
         ? NSMakeRect(154, 51, 132, 28)
         : NSMakeRect(14, 51, 272, 28);
     NSInteger maximumReserve = hasSelectedDay ? CLBMaximumReservePercentForMask(draftMask) : 99;
