@@ -205,7 +205,7 @@ CLBAllocation CLBDefaultAllocationForPreferences(NSInteger segmentCount,
     NSInteger selectedIndex = 0;
     for (NSInteger index = 0; index < 7; index++) {
         if (!CLBWorkdayIsSelected(workdayMask, index)) continue;
-        allocation.dayLevels[index] = 1;
+        allocation.dayLevels[index] = 2;
         allocation.dayQuotas[index] = base + (selectedIndex < remainder ? 1.0 : 0.0);
         selectedIndex += 1;
     }
@@ -265,7 +265,7 @@ CLBAllocation CLBAdjustDayQuotaInAllocation(CLBAllocation allocation, NSInteger 
     for (NSInteger i = 0; i < 7; i++) {
         if (allocation.dayQuotas[i] > 0) {
             allocation.workdayMask |= 1UL << i;
-            if (allocation.dayLevels[i] == 0) allocation.dayLevels[i] = 1;
+            if (allocation.dayLevels[i] == 0) allocation.dayLevels[i] = 2;
         } else {
             allocation.dayLevels[i] = 0;
         }
@@ -285,7 +285,7 @@ CLBAllocation CLBSetDayLevelInAllocation(CLBAllocation allocation, NSInteger day
         NSInteger current = index == dayIndex ? level : allocation.dayLevels[index];
         if (current < 0 || current > 3 || (index != dayIndex && current == 0
             && CLBWorkdayIsSelected(allocation.workdayMask, index)))
-            current = CLBWorkdayIsSelected(allocation.workdayMask, index) ? 1 : 0;
+            current = CLBWorkdayIsSelected(allocation.workdayMask, index) ? 2 : 0;
         levels[index] = current;
         if (current > 0) {
             mask |= 1UL << index;
@@ -329,7 +329,7 @@ CLBAllocation CLBZeroDayInAllocation(CLBAllocation allocation, NSInteger dayInde
 CLBAllocation CLBEvenlyDistributeAllocation(CLBAllocation allocation) {
     CLBDistributePool(&allocation, (NSInteger)llround(100.0 - allocation.reserve), allocation.workdayMask, YES);
     for (NSInteger index = 0; index < 7; index++) {
-        allocation.dayLevels[index] = CLBWorkdayIsSelected(allocation.workdayMask, index) ? 1 : 0;
+        allocation.dayLevels[index] = CLBWorkdayIsSelected(allocation.workdayMask, index) ? 2 : 0;
     }
     return allocation;
 }
@@ -813,7 +813,7 @@ BOOL CLBReadPersistedAllocation(NSUserDefaults *defaults,
         id value = values[index];
         if (![value isKindOfClass:NSNumber.class]) return NO;
         allocation.dayQuotas[index] = [value doubleValue];
-        allocation.dayLevels[index] = 1;
+        allocation.dayLevels[index] = 2;
     }
     if (!CLBAllocationIsValid(allocation)) return NO;
     *result = allocation;
@@ -870,7 +870,7 @@ BOOL CLBAllocationFromStoredValues(NSArray *values,
         NSInteger sourceIndex = compactLegacy ? compactIndex++ : index;
         if (![values[sourceIndex] isKindOfClass:NSNumber.class]) return NO;
         allocation.dayQuotas[index] = [values[sourceIndex] doubleValue];
-        allocation.dayLevels[index] = 1;
+        allocation.dayLevels[index] = 2;
     }
     if (!CLBAllocationIsValid(allocation)) return NO;
     *result = allocation;

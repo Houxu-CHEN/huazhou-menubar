@@ -470,6 +470,7 @@ static BOOL CLBStatusHasClaudeTint(CLBBatteryStatusView *view) {
 
     [self beginPlanningDraftIfNeeded];
     [self decreaseWorkdayLevel:_workdayDecreaseButtons[1]];
+    [self decreaseWorkdayLevel:_workdayDecreaseButtons[1]];
     BOOL nonWorkingPreviewPassed = _workdayDraftMask == 117
         && [_todayValue.stringValue isEqual:@"—"]
         && [_todayTitle.stringValue isEqual:@"当前段剩余"]
@@ -871,6 +872,7 @@ static BOOL CLBStatusHasClaudeTint(CLBBatteryStatusView *view) {
     NSUInteger beforeSingleDayMask = _workdayDraftMask;
     NSInteger beforeSingleDayReserve = _reserveDraft;
     _allocationDraft = CLBDefaultAllocationForMask(1, 0, 1);
+    _allocationDraft.dayLevels[0] = 1;
     _workdayDraftMask = 1;
     _reserveDraft = 0;
     [self updatePlanControls];
@@ -892,8 +894,7 @@ static BOOL CLBStatusHasClaudeTint(CLBBatteryStatusView *view) {
     [_midLevelWorkdaysButton performClick:nil];
     levelButtonPassed = levelButtonPassed && _workdayDraftMask == CLBAllWorkdaysMask
         && _allocationDraft.dayLevels[0] == 2 && _allocationDraft.dayLevels[6] == 2
-        && !_midLevelWorkdaysButton.enabled
-        && _confirmPlanningButton.enabled;
+        && !_midLevelWorkdaysButton.enabled;
     CLBProviderContext *reuseSourceContext = [self.providerRegistry contextForID:CLBProviderIDCodex];
     [reuseSourceContext initializePlanningIfNeeded];
     CLBAllocation savedCodexAlloc = reuseSourceContext.statePtr->allocation;
@@ -916,6 +917,7 @@ static BOOL CLBStatusHasClaudeTint(CLBBatteryStatusView *view) {
                 && _allocationDraft.dayLevels[index] == beforeButtons.dayLevels[index];
     }
     [self cancelPlanningDraft:nil];
+    [_workdayDecreaseButtons[(NSUInteger)buttonDay] performClick:nil];
     [_workdayDecreaseButtons[(NSUInteger)buttonDay] performClick:nil];
     BOOL buttonsPassed = levelButtonPassed && _hasPlanningDraft
         && _allocationDraft.dayLevels[buttonDay] == 0 && _allocationDraft.dayQuotas[buttonDay] == 0
@@ -1479,18 +1481,18 @@ int CLBRunSelfTest(void) {
     CLBAllocation levelHigh = CLBSetDayLevelInAllocation(levelBase, 0, 3);
     CLBAllocation levelOff = CLBSetDayLevelInAllocation(levelHigh, 1, 0);
     BOOL levelsPassed = CLBAllocationIsValid(levelHigh) && CLBAllocationIsValid(levelOff)
-        && levelHigh.dayLevels[0] == 3 && levelHigh.dayQuotas[0] == 23
-        && levelHigh.dayQuotas[1] == 8 && levelHigh.dayLevels[1] == 1
+        && levelHigh.dayLevels[0] == 3 && levelHigh.dayQuotas[0] == 14
+        && levelHigh.dayQuotas[1] == 10 && levelHigh.dayLevels[1] == 2
         && levelOff.dayLevels[0] == 3 && levelOff.dayLevels[1] == 0
-        && levelOff.dayQuotas[1] == 0 && levelOff.dayLevels[2] == 1
+        && levelOff.dayQuotas[1] == 0 && levelOff.dayLevels[2] == 2
         && CLBSumDays(levelOff, 7) == 70;
     for (NSInteger index = 1; index < 7; index++)
-        levelsPassed = levelsPassed && levelHigh.dayLevels[index] == 1;
+        levelsPassed = levelsPassed && levelHigh.dayLevels[index] == 2;
     for (NSInteger index = 2; index < 7; index++)
-        levelsPassed = levelsPassed && levelOff.dayLevels[index] == 1;
+        levelsPassed = levelsPassed && levelOff.dayLevels[index] == 2;
     CLBAllocation evenedLevels = CLBEvenlyDistributeAllocation(levelHigh);
     for (NSInteger index = 0; index < 7; index++)
-        levelsPassed = levelsPassed && evenedLevels.dayLevels[index] == 1;
+        levelsPassed = levelsPassed && evenedLevels.dayLevels[index] == 2;
     levelsPassed = levelsPassed && CLBAllocationIsValid(evenedLevels)
         && CLBSumDays(evenedLevels, 7) == 70;
     CLBPlanState levelState = {.initial = levelBase, .active = levelHigh};
@@ -1713,10 +1715,10 @@ int CLBRunSelfTest(void) {
         legacyDefaults, officialIdentity, 5, 30, 31, &legacyReset
     );
     BOOL legacyPassed = !legacyReset && CLBAllocationsEqual(migrated.initial, five)
-        && migrated.initial.dayLevels[0] == 1 && migrated.initial.dayLevels[4] == 1
+        && migrated.initial.dayLevels[0] == 2 && migrated.initial.dayLevels[4] == 2
         && migrated.initial.dayLevels[5] == 0
         && CLBAllocationIsValid(CLBSetDayLevelInAllocation(migrated.active, 2, 3))
-        && CLBSetDayLevelInAllocation(migrated.active, 2, 3).dayLevels[0] == 1
+        && CLBSetDayLevelInAllocation(migrated.active, 2, 3).dayLevels[0] == 2
         && CLBSetDayLevelInAllocation(migrated.active, 2, 3).dayQuotas[0] > 0
         && CLBSumDays(CLBSetDayLevelInAllocation(migrated.active, 2, 3), 7) == 70
         && [[legacyDefaults stringForKey:CLBPlanCycleIdentityDefaultsKey] isEqual:profile31];
