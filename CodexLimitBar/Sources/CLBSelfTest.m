@@ -974,10 +974,12 @@ static BOOL CLBStatusHasClaudeTint(CLBBatteryStatusView *view) {
         && _statusContent.providerMode == CLBStatusProviderSplitRing
         && _showCodexItem.state == NSControlStateValueOn && _showGeminiItem.state == NSControlStateValueOn
         && _showClaudeItem.state == NSControlStateValueOn && _trackThirdPartyItem.state == NSControlStateValueOn
-        && _statusContent.claudeWeeklyFill == 70 && _statusContent.claudeSecondaryFill == 55
-        && [_statusContent.claudeWeeklyText isEqual:@"70%"] && [_statusContent.claudeSecondaryText isEqual:@"55%"]
+        && _statusContent.claudeWeeklyFill == 70 && _statusContent.claudeSecondaryFill == 100
+        && _statusContent.claudeFiveHourFill == 55
+        && [_statusContent.claudeWeeklyText isEqual:@"70%"] && [_statusContent.claudeFiveHourText isEqual:@"55%"]
         && _statusContent.claudeHasFiveHour && _statusContent.claudeFiveHourReset == claudeFixture.fiveHourResetAt
-        && _statusContent.geminiThirdPartyWeeklyFill == 27 && _statusContent.geminiThirdPartySecondaryFill == 38
+        && _statusContent.geminiThirdPartyWeeklyFill == 27 && _statusContent.geminiThirdPartySecondaryFill == 68
+        && _statusContent.geminiThirdPartyFiveHourFill == 38
         && [_statusItem.button.toolTip containsString:@"Claude：周70%"]
         && [_statusItem.button.toolTip containsString:@"Claude (3P)：周27%"];
     if (!threeSlotPassed) fprintf(stderr, "three-slot initial mask=%lu persisted=%lu mode=%ld items=%ld/%ld/%ld/%ld fills=%.0f/%.0f third=%.0f/%.0f tooltip=%s\n",

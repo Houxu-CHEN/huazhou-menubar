@@ -728,47 +728,62 @@ static NSString *CLBStatusQuotaDescription(NSString *name, CLBProviderStatusQuot
         ? CLBCurrentPeriodForCycle(now, thirdParty.resetAt, thirdParty.windowMinutes) : 1, CLBDefaultAllocation());
     CLBProviderStatusQuota giftQuota = {thirdPartyPlan, thirdParty != nil, thirdParty.hasFiveHourWindow,
         thirdParty.fiveHourRemainingPercent, thirdParty.fiveHourResetAt};
-    double giftSecondary = CLBStatusSecondaryValue(giftQuota, _claudeStatusQuotaMode);
     CLBProviderState *states[] = {codex, gemini, claude, NULL};
     CLBStatusQuotaMode quotaModes[] = {_statusQuotaMode, _geminiStatusQuotaMode, _claudeStatusQuotaMode,
         _claudeStatusQuotaMode};
     CLBProviderStatusQuota quotas[4];
-    double weeklyFill[4], secondaryFill[4];
+    double weeklyFill[4], dailyFill[4], fiveHourFill[4];
     NSMutableArray<NSString *> *weeklyText = [NSMutableArray arrayWithCapacity:4];
-    NSMutableArray<NSString *> *secondaryText = [NSMutableArray arrayWithCapacity:4];
+    NSMutableArray<NSString *> *dailyText = [NSMutableArray arrayWithCapacity:4];
+    NSMutableArray<NSString *> *fiveHourText = [NSMutableArray arrayWithCapacity:4];
     for (NSUInteger index = 0; index < 3; index++) {
         CLBProviderState *state = states[index];
         CLBQuotaPlan plan = CLBMakePlan(state->cachedUsedPercent, state->hasCachedQuota
             ? CLBCurrentPeriodForCycle(now, state->cachedResetAt, state->cachedWindowMinutes) : 1, state->allocation);
         quotas[index] = (CLBProviderStatusQuota){plan, state->hasCachedQuota, state->hasCachedFiveHourQuota,
             state->cachedFiveHourRemainingPercent, state->cachedFiveHourResetAt};
-        double secondary = CLBStatusSecondaryValue(quotas[index], quotaModes[index]);
+        double daily = CLBStatusSecondaryValue(quotas[index], CLBStatusQuotaModeDaily);
+        double fiveHour = CLBStatusSecondaryValue(quotas[index], CLBStatusQuotaModeFiveHour);
         weeklyFill[index] = state->hasCachedQuota ? plan.remaining : 0;
-        secondaryFill[index] = isfinite(secondary) ? secondary : 0;
+        dailyFill[index] = isfinite(daily) ? daily : 0;
+        fiveHourFill[index] = isfinite(fiveHour) ? fiveHour : 0;
         [weeklyText addObject:state->hasCachedQuota ? [_statusContent percentStringForValue:plan.remaining] : @"—"];
-        [secondaryText addObject:[_statusContent percentStringForValue:secondary]];
+        [dailyText addObject:[_statusContent percentStringForValue:daily]];
+        [fiveHourText addObject:[_statusContent percentStringForValue:fiveHour]];
     }
     quotas[3] = giftQuota;
+    double giftDaily = CLBStatusSecondaryValue(giftQuota, CLBStatusQuotaModeDaily);
+    double giftFiveHour = CLBStatusSecondaryValue(giftQuota, CLBStatusQuotaModeFiveHour);
     weeklyFill[3] = giftQuota.available ? thirdPartyPlan.remaining : 0;
-    secondaryFill[3] = isfinite(giftSecondary) ? giftSecondary : 0;
+    dailyFill[3] = isfinite(giftDaily) ? giftDaily : 0;
+    fiveHourFill[3] = isfinite(giftFiveHour) ? giftFiveHour : 0;
     [weeklyText addObject:giftQuota.available ? [_statusContent percentStringForValue:thirdPartyPlan.remaining] : @"—"];
-    [secondaryText addObject:[_statusContent percentStringForValue:giftSecondary]];
+    [dailyText addObject:[_statusContent percentStringForValue:giftDaily]];
+    [fiveHourText addObject:[_statusContent percentStringForValue:giftFiveHour]];
     _statusContent.codexWeeklyFill = weeklyFill[0];
     _statusContent.geminiWeeklyFill = weeklyFill[1];
     _statusContent.claudeWeeklyFill = weeklyFill[2];
-    _statusContent.codexSecondaryFill = secondaryFill[0];
-    _statusContent.geminiSecondaryFill = secondaryFill[1];
-    _statusContent.claudeSecondaryFill = secondaryFill[2];
+    _statusContent.codexSecondaryFill = dailyFill[0];
+    _statusContent.geminiSecondaryFill = dailyFill[1];
+    _statusContent.claudeSecondaryFill = dailyFill[2];
+    _statusContent.codexFiveHourFill = fiveHourFill[0];
+    _statusContent.geminiFiveHourFill = fiveHourFill[1];
+    _statusContent.claudeFiveHourFill = fiveHourFill[2];
     _statusContent.codexWeeklyText = weeklyText[0];
     _statusContent.geminiWeeklyText = weeklyText[1];
     _statusContent.claudeWeeklyText = weeklyText[2];
-    _statusContent.codexSecondaryText = secondaryText[0];
-    _statusContent.geminiSecondaryText = secondaryText[1];
-    _statusContent.claudeSecondaryText = secondaryText[2];
+    _statusContent.codexSecondaryText = dailyText[0];
+    _statusContent.geminiSecondaryText = dailyText[1];
+    _statusContent.claudeSecondaryText = dailyText[2];
+    _statusContent.codexFiveHourText = fiveHourText[0];
+    _statusContent.geminiFiveHourText = fiveHourText[1];
+    _statusContent.claudeFiveHourText = fiveHourText[2];
     _statusContent.claudeThirdPartyWeeklyFill = weeklyFill[3];
-    _statusContent.claudeThirdPartySecondaryFill = secondaryFill[3];
+    _statusContent.claudeThirdPartySecondaryFill = dailyFill[3];
+    _statusContent.claudeThirdPartyFiveHourFill = fiveHourFill[3];
     _statusContent.claudeThirdPartyWeeklyText = weeklyText[3];
-    _statusContent.claudeThirdPartySecondaryText = secondaryText[3];
+    _statusContent.claudeThirdPartySecondaryText = dailyText[3];
+    _statusContent.claudeThirdPartyFiveHourText = fiveHourText[3];
     _statusContent.codexHasFiveHour = quotas[0].hasFiveHour;
     _statusContent.geminiHasFiveHour = quotas[1].hasFiveHour;
     _statusContent.claudeHasFiveHour = quotas[2].hasFiveHour;
@@ -777,7 +792,8 @@ static NSString *CLBStatusQuotaDescription(NSString *name, CLBProviderStatusQuot
     _statusContent.claudeFiveHourReset = quotas[2].fiveHourReset;
 
     _statusContent.geminiThirdPartyWeeklyFill = giftQuota.available ? thirdPartyPlan.remaining : 0;
-    _statusContent.geminiThirdPartySecondaryFill = isfinite(giftSecondary) ? giftSecondary : 0;
+    _statusContent.geminiThirdPartySecondaryFill = isfinite(giftDaily) ? giftDaily : 0;
+    _statusContent.geminiThirdPartyFiveHourFill = isfinite(giftFiveHour) ? giftFiveHour : 0;
 
     NSUInteger activeIndex = _statusTextProvider == CLBVisibleProviderClaudeThirdParty ? 3
         : _statusContent.showsClaude ? 2 : _statusContent.showsGemini ? 1 : 0;

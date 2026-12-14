@@ -228,43 +228,6 @@ static NSRect CLBTakeSettingsRow(NSRect *cursor, CGFloat x, CGFloat width, CGFlo
 }
 @end
 
-@interface CLBStatusWindowCheckbox : NSButton
-@property(nonatomic, copy) NSString *checkboxTitle;
-@end
-
-@implementation CLBStatusWindowCheckbox
-- (void)drawRect:(NSRect)dirtyRect {
-    (void)dirtyRect;
-    NSRect box = NSMakeRect(0.0, floor((NSHeight(self.bounds) - 13.0) / 2.0), 13.0, 13.0);
-    NSBezierPath *outline = [NSBezierPath bezierPathWithRoundedRect:box xRadius:3.0 yRadius:3.0];
-    if (self.state == NSControlStateValueOn) {
-        [NSColor.controlAccentColor setFill];
-        [outline fill];
-        NSBezierPath *tick = [NSBezierPath bezierPath];
-        [tick moveToPoint:NSMakePoint(3.0, NSMinY(box) + 6.2)];
-        [tick lineToPoint:NSMakePoint(5.5, NSMinY(box) + 3.7)];
-        [tick lineToPoint:NSMakePoint(10.2, NSMinY(box) + 9.0)];
-        tick.lineWidth = 1.6;
-        tick.lineCapStyle = NSLineCapStyleRound;
-        tick.lineJoinStyle = NSLineJoinStyleRound;
-        [NSColor.whiteColor setStroke];
-        [tick stroke];
-    } else {
-        [NSColor.controlBackgroundColor setFill];
-        [outline fill];
-        [NSColor.separatorColor setStroke];
-        outline.lineWidth = 1.0;
-        [outline stroke];
-    }
-    NSDictionary<NSAttributedStringKey, id> *attributes = @{
-        NSFontAttributeName: [NSFont systemFontOfSize:12.0],
-        NSForegroundColorAttributeName: self.enabled ? NSColor.labelColor : NSColor.disabledControlTextColor,
-    };
-    [self.checkboxTitle drawAtPoint:NSMakePoint(19.0, floor((NSHeight(self.bounds) - 14.0) / 2.0))
-                     withAttributes:attributes];
-}
-@end
-
 @implementation CLBWebMenuDelegate (SettingsMenu)
 - (NSMenuItem *)sectionHeaderItemWithTitle:(NSString *)title {
     if (@available(macOS 14.0, *)) {
@@ -587,18 +550,13 @@ static NSRect CLBTakeSettingsRow(NSRect *cursor, CGFloat x, CGFloat width, CGFlo
     NSArray<NSString *> *windowTitles = @[@"日", @"5h", @"周"];
     NSUInteger windowTags[] = {CLBStatusWindowsDay, CLBStatusWindowsFiveHour, CLBStatusWindowsWeek};
     for (NSInteger index = 0; index < 3; index++) {
-        CLBStatusWindowCheckbox *check = [CLBStatusWindowCheckbox new];
-        [check setButtonType:NSButtonTypeToggle];
-        check.bordered = NO;
-        check.title = @"";
-        check.checkboxTitle = windowTitles[(NSUInteger)index];
-        check.target = self;
-        check.action = @selector(toggleStatusWindow:);
+        NSButton *check = [NSButton checkboxWithTitle:windowTitles[(NSUInteger)index]
+                                               target:self
+                                               action:@selector(toggleStatusWindow:)];
         check.frame = NSMakeRect(CLBSettingsPopoverPadding + index * 76.0,
             windowsRow.origin.y + 1.0, 72.0, 20.0);
         check.tag = (NSInteger)windowTags[index];
         check.font = [NSFont systemFontOfSize:12.0];
-        check.accessibilityRole = NSAccessibilityCheckBoxRole;
         check.accessibilityLabel = windowTitles[(NSUInteger)index];
         check.accessibilityIdentifier = [NSString stringWithFormat:@"Huazhou.settings.window.%ld", (long)index];
         [content addSubview:check];
@@ -755,13 +713,12 @@ static NSRect CLBTakeSettingsRow(NSRect *cursor, CGFloat x, CGFloat width, CGFlo
     BOOL english = CLBIsEnglish(self.preferences);
     NSArray<NSString *> *windowTitles = english ? @[@"Day", @"5h", @"Week"] : @[@"日", @"5h", @"周"];
     for (NSUInteger index = 0; index < _popoverStatusWindowCheckboxes.count; index++) {
-        CLBStatusWindowCheckbox *check = (CLBStatusWindowCheckbox *)_popoverStatusWindowCheckboxes[index];
+        NSButton *check = _popoverStatusWindowCheckboxes[index];
         BOOL selected = (_statusWindowsMask & (NSUInteger)check.tag) != 0;
         check.state = selected ? NSControlStateValueOn : NSControlStateValueOff;
         check.enabled = !selected || selectedWindows > 1;
-        check.checkboxTitle = windowTitles[index];
+        check.title = windowTitles[index];
         check.accessibilityLabel = windowTitles[index];
-        [check setNeedsDisplay:YES];
     }
     _popoverStyleControl.selectedSegment = _statusDisplayMode == CLBStatusDisplayModeRing ? 1 : 0;
     _popoverColorModeControl.selectedSegment =

@@ -601,13 +601,17 @@ typedef struct {
 }
 
 - (CGFloat)numberSlotWidthForLabel:(NSString *)label number:(NSString *)number color:(NSColor *)color {
-    CGFloat width = [self numberSlotWidthForText:number otherText:nil color:color];
-    if (CLBProviderModeIsSingle(self.providerMode)) return width;
+    NSDictionary<NSAttributedStringKey, id> *attrs = [self numberAttributesWithColor:color];
     BOOL weekly = [label isEqualToString:@"周"] || [label isEqualToString:@"Week"];
-    NSArray<NSString *> *texts = @[(weekly ? self.codexWeeklyText : self.codexSecondaryText) ?: @"—",
-        (weekly ? self.geminiWeeklyText : self.geminiSecondaryText) ?: @"—",
-        (weekly ? self.claudeWeeklyText : self.claudeSecondaryText) ?: @"—",
-        (weekly ? self.claudeThirdPartyWeeklyText : self.claudeThirdPartySecondaryText) ?: @"—"];
+    BOOL fiveHour = [label isEqualToString:CLBStatusFiveHourLabel];
+    CGFloat minFixed = ceil([(weekly || fiveHour ? @"100%" : @"−100%") sizeWithAttributes:attrs].width);
+    CGFloat width = MAX([self numberSlotWidthForText:number otherText:nil color:color], minFixed);
+    if (CLBProviderModeIsSingle(self.providerMode)) return width;
+    NSArray<NSString *> *texts = @[
+        (weekly ? self.codexWeeklyText : fiveHour ? (self.codexFiveHourText ?: self.codexSecondaryText) : self.codexSecondaryText) ?: @"—",
+        (weekly ? self.geminiWeeklyText : fiveHour ? (self.geminiFiveHourText ?: self.geminiSecondaryText) : self.geminiSecondaryText) ?: @"—",
+        (weekly ? self.claudeWeeklyText : fiveHour ? (self.claudeFiveHourText ?: self.claudeSecondaryText) : self.claudeSecondaryText) ?: @"—",
+        (weekly ? self.claudeThirdPartyWeeklyText : fiveHour ? (self.claudeThirdPartyFiveHourText ?: self.claudeThirdPartySecondaryText) : self.claudeThirdPartySecondaryText) ?: @"—"];
     CLBVisibleProvidersMask providers[] = {CLBVisibleProviderCodex, CLBVisibleProviderGemini,
         CLBVisibleProviderClaude, CLBVisibleProviderClaudeThirdParty};
     for (NSUInteger index = 0; index < texts.count; index++) {
@@ -621,7 +625,6 @@ typedef struct {
 - (CGFloat)countdownSlotWidthForText:(NSString *)text color:(NSColor *)color {
     NSDictionary<NSAttributedStringKey, id> *attrs = [self numberAttributesWithColor:color];
     CGFloat actual = ceil([text sizeWithAttributes:attrs].width);
-    if (CLBProviderModeIsSingle(self.providerMode)) return actual;
     CGFloat fixed = ceil([@"0h00" sizeWithAttributes:attrs].width);
     return MAX(actual, fixed);
 }
@@ -651,12 +654,14 @@ typedef struct {
     CGFloat labelY = floor((NSHeight(self.bounds) - labelSize.height) / 2.0);
     [label drawAtPoint:NSMakePoint(x, labelY) withAttributes:labelAttributes];
     CGFloat indicatorX = x + labelWidth + 2.0;
+    BOOL weekly = [label isEqualToString:@"周"] || [label isEqualToString:@"Week"];
+    BOOL fiveHour = [label isEqualToString:CLBStatusFiveHourLabel];
     if (self.providerMode == CLBStatusProviderSplitRing) {
-        BOOL weekly = [label isEqualToString:@"周"] || [label isEqualToString:@"Week"];
-        double fills[] = {weekly ? self.codexWeeklyFill : self.codexSecondaryFill,
-                          weekly ? self.geminiWeeklyFill : self.geminiSecondaryFill,
-                          weekly ? self.claudeWeeklyFill : self.claudeSecondaryFill,
-                          weekly ? self.claudeThirdPartyWeeklyFill : self.claudeThirdPartySecondaryFill};
+        double fills[] = {
+            weekly ? self.codexWeeklyFill : (fiveHour ? self.codexFiveHourFill : self.codexSecondaryFill),
+            weekly ? self.geminiWeeklyFill : (fiveHour ? self.geminiFiveHourFill : self.geminiSecondaryFill),
+            weekly ? self.claudeWeeklyFill : (fiveHour ? self.claudeFiveHourFill : self.claudeSecondaryFill),
+            weekly ? self.claudeThirdPartyWeeklyFill : (fiveHour ? self.claudeThirdPartyFiveHourFill : self.claudeThirdPartySecondaryFill)};
         NSArray<NSColor *> *allColors = @[self.codexColor ?: NSColor.systemTealColor,
             self.geminiColor ?: NSColor.systemBlueColor, self.claudeColor ?: NSColor.systemPurpleColor,
             self.claudeColor ?: NSColor.systemPurpleColor];
@@ -671,7 +676,8 @@ typedef struct {
             slots[count++] = (CLBStatusSlot){provider, fills[index]};
             [colors addObject:allColors[index]];
         }
-        double thirdParty = weekly ? self.geminiThirdPartyWeeklyFill : self.geminiThirdPartySecondaryFill;
+        double thirdParty = weekly ? self.geminiThirdPartyWeeklyFill
+            : (fiveHour ? self.geminiThirdPartyFiveHourFill : self.geminiThirdPartySecondaryFill);
         if (self.displayMode == CLBStatusDisplayModeRing)
             [self drawSplitRingAtX:indicatorX centerY:NSMidY(self.bounds)
                             slots:slots count:count thirdParty:thirdParty colors:colors];
@@ -679,8 +685,8 @@ typedef struct {
             [self drawSplitBatteryAtX:indicatorX centerY:NSMidY(self.bounds)
                                slots:slots count:count thirdParty:thirdParty colors:colors];
     } else if (!CLBProviderModeIsSingle(self.providerMode) && self.showsGemini && self.trackGeminiThirdParty) {
-        BOOL weekly = [label isEqualToString:@"周"] || [label isEqualToString:@"Week"];
-        double thirdParty = weekly ? self.geminiThirdPartyWeeklyFill : self.geminiThirdPartySecondaryFill;
+        double thirdParty = weekly ? self.geminiThirdPartyWeeklyFill
+            : (fiveHour ? self.geminiThirdPartyFiveHourFill : self.geminiThirdPartySecondaryFill);
         CLBVisibleProvidersMask activeProvider = self.showsClaudeThirdParty
             ? CLBVisibleProviderClaudeThirdParty : self.showsClaude ? CLBVisibleProviderClaude
             : self.showsGemini ? CLBVisibleProviderGemini : CLBVisibleProviderCodex;
@@ -705,14 +711,9 @@ typedef struct {
     }
     CGFloat indicatorWidth = self.displayMode == CLBStatusDisplayModeRing ? 15.0 : 21.0;
     CGFloat numberX = indicatorX + indicatorWidth + 2.0;
-    CGFloat numberDrawX = numberX;
-    if (!CLBProviderModeIsSingle(self.providerMode)) {
-        if ([number isEqualToString:@"—"]) {
-            numberDrawX = numberX + floor((slotWidth - numberWidth) / 2.0);
-        } else {
-            numberDrawX = numberX + (slotWidth - numberWidth);
-        }
-    }
+    CGFloat numberDrawX = [number isEqualToString:@"—"]
+        ? numberX + floor((slotWidth - numberWidth) / 2.0)
+        : numberX + (slotWidth - numberWidth);
     CGFloat numberY = floor((NSHeight(self.bounds) - numberSize.height) / 2.0);
     [number drawAtPoint:NSMakePoint(numberDrawX, numberY) withAttributes:numberAttributes];
     return numberX + slotWidth;
