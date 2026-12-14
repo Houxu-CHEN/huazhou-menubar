@@ -96,6 +96,24 @@
 
 
 
+static NSColor *CLBReadableAccentColor(NSColor *color, CGFloat lightDarkenFraction) {
+    NSColor *base = color ?: CLBDailyColor();
+    return [NSColor colorWithName:nil dynamicProvider:^NSColor *(NSAppearance *appearance) {
+        BOOL isDark = [appearance bestMatchFromAppearancesWithNames:@[
+            NSAppearanceNameAqua, NSAppearanceNameDarkAqua
+        ]] == NSAppearanceNameDarkAqua;
+        __block NSColor *resolved = base;
+        [appearance performAsCurrentDrawingAppearance:^{
+            NSColor *srgb = [base colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+            if (!srgb) return;
+            resolved = isDark
+                ? srgb
+                : [srgb blendedColorWithFraction:lightDarkenFraction ofColor:NSColor.blackColor];
+        }];
+        return resolved;
+    }];
+}
+
 @implementation CLBQuotaChartView
 - (BOOL)isFlipped { return YES; }
 - (void)drawRect:(NSRect)dirtyRect {
@@ -104,8 +122,8 @@
     NSBezierPath *capsule = [NSBezierPath bezierPathWithRoundedRect:track xRadius:4 yRadius:4];
     [NSGraphicsContext saveGraphicsState];
     [capsule addClip];
-    NSColor *dailyAccent = self.accentColor ?: CLBDailyColor();
-    NSColor *dailyTrack = [dailyAccent colorWithAlphaComponent:0.20];
+    NSColor *dailyAccent = CLBReadableAccentColor(self.accentColor, 0.20);
+    NSColor *dailyTrack = [dailyAccent colorWithAlphaComponent:0.22];
     [dailyTrack setFill]; NSRectFill(track);
     [CLBReservePlanColor() setFill];
     NSRectFill(NSMakeRect(0, 0, NSWidth(track) * self.displayedAllocation.reserve / 100.0, 8));
@@ -188,10 +206,10 @@
         [area lineToPoint:NSMakePoint(curvePoints[0].x, baselineY)];
         [area closePath];
 
-        NSColor *curveColor = [NSColor.labelColor colorWithAlphaComponent:0.58];
+        NSColor *curveColor = [NSColor.labelColor colorWithAlphaComponent:0.68];
         NSGradient *areaGradient = [[NSGradient alloc]
-            initWithStartingColor:[NSColor.labelColor colorWithAlphaComponent:0.10]
-                      endingColor:[NSColor.labelColor colorWithAlphaComponent:0.01]];
+            initWithStartingColor:[NSColor.labelColor colorWithAlphaComponent:0.12]
+                      endingColor:[NSColor.labelColor colorWithAlphaComponent:0.015]];
         [NSGraphicsContext saveGraphicsState];
         [area addClip];
         [areaGradient drawInRect:NSMakeRect(0.0, baselineY, width, plotHeight) angle:270.0];
@@ -206,7 +224,7 @@
 
     // 7-day vertical bar chart aligned with workday columns (absolute 0/1/2/3 level scale)
     CGFloat barWidth = 16.0;
-    NSColor *dailyColor = self.accentColor ?: CLBDailyColor();
+    NSColor *dailyColor = CLBReadableAccentColor(self.accentColor, 0.22);
     for (NSInteger index = 0; index < 7; index++) {
         NSInteger level = CLBClamp(self.displayedAllocation.dayLevels[index], 0, 3);
         CGFloat centerX = (columnWidth + 3.0) * index + columnWidth / 2.0;
@@ -216,7 +234,7 @@
         if (level == 0) {
             NSRect zeroBar = NSMakeRect(barX, baselineY, barWidth, 2.0);
             NSBezierPath *zeroPath = [NSBezierPath bezierPathWithRoundedRect:zeroBar xRadius:1.0 yRadius:1.0];
-            [[NSColor.labelColor colorWithAlphaComponent:0.12] setFill];
+            [[NSColor.labelColor colorWithAlphaComponent:0.15] setFill];
             [zeroPath fill];
         } else {
             double ratio = (double)level / 3.0;
@@ -225,7 +243,7 @@
             CGFloat radius = MIN(4.0, barHeight / 2.0);
             NSBezierPath *barPath = [NSBezierPath bezierPathWithRoundedRect:barRect xRadius:radius yRadius:radius];
             NSColor *topColor = dailyColor;
-            NSColor *bottomColor = [dailyColor colorWithAlphaComponent:0.72];
+            NSColor *bottomColor = [dailyColor colorWithAlphaComponent:0.86];
             NSGradient *barGradient = [[NSGradient alloc] initWithStartingColor:topColor endingColor:bottomColor];
             [NSGraphicsContext saveGraphicsState];
             [barPath addClip];
@@ -362,7 +380,7 @@ int CLBRenderBarSample(double used, NSString *path) {
     (void)dirtyRect;
     NSInteger clampedLevel = CLBClamp(self.quotaLevel, 0, 3);
     BOOL selected = clampedLevel > 0;
-    NSColor *accentColor = self.accentColor ?: CLBDailyColor();
+    NSColor *accentColor = CLBReadableAccentColor(self.accentColor, 0.26);
     NSRect tile = NSInsetRect(self.bounds, 0.5, 0.5);
     NSBezierPath *card = [NSBezierPath bezierPathWithRoundedRect:tile xRadius:10.0 yRadius:10.0];
     if (clampedLevel == 0) {
