@@ -197,10 +197,10 @@
     [content addSubview:_fiveHourDialView];
 
     NSTextField *calendarLabel = [self labelWithString:@"每日用量"
-                                                 frame:NSMakeRect(14, 308, 56, 16)
+                                                 frame:NSMakeRect(14, 308, 50, 16)
                                                   font:[NSFont systemFontOfSize:12.0 weight:NSFontWeightSemibold]];
     [content addSubview:calendarLabel];
-    CLBConfirmButton *clearButton = [[CLBConfirmButton alloc] initWithFrame:NSMakeRect(72, 307, 38, 18)];
+    CLBConfirmButton *clearButton = [[CLBConfirmButton alloc] initWithFrame:NSMakeRect(68, 307, 34, 18)];
     clearButton.secondary = YES;
     clearButton.customCornerRadius = 5.5;
     clearButton.title = @"清零";
@@ -214,8 +214,39 @@
     clearButton.accessibilityIdentifier = @"Huazhou.workday.clearAll";
     _clearWorkdaysButton = clearButton;
     [content addSubview:_clearWorkdaysButton];
+
+    CLBConfirmButton *midButton = [[CLBConfirmButton alloc] initWithFrame:NSMakeRect(106, 307, 44, 18)];
+    midButton.secondary = YES;
+    midButton.customCornerRadius = 5.5;
+    midButton.title = @"中额度";
+    midButton.target = self;
+    midButton.action = @selector(setAllWorkdaysMediumDraft:);
+    midButton.bordered = NO;
+    midButton.focusRingType = NSFocusRingTypeNone;
+    midButton.font = [NSFont systemFontOfSize:10.0 weight:NSFontWeightMedium];
+    midButton.toolTip = @"将本周 7 天一键设为中档";
+    midButton.accessibilityLabel = @"将每日用量草稿一键设为中档";
+    midButton.accessibilityIdentifier = @"Huazhou.workday.midLevel";
+    _midLevelWorkdaysButton = midButton;
+    [content addSubview:_midLevelWorkdaysButton];
+
+    CLBConfirmButton *reuseButton = [[CLBConfirmButton alloc] initWithFrame:NSMakeRect(154, 307, 44, 18)];
+    reuseButton.secondary = YES;
+    reuseButton.customCornerRadius = 5.5;
+    reuseButton.title = @"复用 ▾";
+    reuseButton.target = self;
+    reuseButton.action = @selector(showReuseWorkdaysMenu:);
+    reuseButton.bordered = NO;
+    reuseButton.focusRingType = NSFocusRingTypeNone;
+    reuseButton.font = [NSFont systemFontOfSize:10.0 weight:NSFontWeightMedium];
+    reuseButton.toolTip = @"复用其他模型的每日配额设置";
+    reuseButton.accessibilityLabel = @"复用其他模型的消耗设置";
+    reuseButton.accessibilityIdentifier = @"Huazhou.workday.reuse";
+    _reuseWorkdaysButton = reuseButton;
+    [content addSubview:_reuseWorkdaysButton];
+
     NSTextField *chartLegend = [self labelWithString:@""
-                                               frame:NSMakeRect(166, 309, 120, 14)
+                                               frame:NSMakeRect(202, 309, 84, 14)
                                                 font:[NSFont systemFontOfSize:9.5 weight:NSFontWeightMedium]];
     chartLegend.alignment = NSTextAlignmentRight;
     chartLegend.accessibilityElement = NO;
@@ -719,6 +750,15 @@
     _confirmPlanningButton.enabled = dirty && hasSelectedDay;
     _clearWorkdaysButton.enabled = hasSelectedDay;
     [_clearWorkdaysButton setNeedsDisplay:YES];
+    CLBAllocation shownForPresets = _hasPlanningDraft ? _allocationDraft : _allocation;
+    BOOL allMedium = (CLBWorkdayCount(draftMask) == 7);
+    for (NSInteger index = 0; index < 7 && allMedium; index++) {
+        if (shownForPresets.dayLevels[index] != 2) allMedium = NO;
+    }
+    _midLevelWorkdaysButton.enabled = !allMedium;
+    [_midLevelWorkdaysButton setNeedsDisplay:YES];
+    _reuseWorkdaysButton.enabled = self.providerRegistry.contexts.count > 1;
+    [_reuseWorkdaysButton setNeedsDisplay:YES];
     _confirmPlanningButton.frame = dirty
         ? NSMakeRect(154, 51, 132, 28)
         : NSMakeRect(14, 51, 272, 28);
@@ -789,6 +829,74 @@
     [_panel makeFirstResponder:nil];
 }
 
+- (void)setAllWorkdaysMediumDraft:(id)sender {
+    (void)sender;
+    [self beginPlanningDraftIfNeeded];
+    NSInteger clampedReserve = CLBValidReservePercentForMask(_reserveDraft, CLBAllWorkdaysMask);
+    _reserveDraft = clampedReserve;
+    _workdayDraftMask = CLBAllWorkdaysMask;
+    CLBAllocation medium = CLBDefaultAllocationForMask(7, clampedReserve, CLBAllWorkdaysMask);
+    for (NSInteger index = 0; index < 7; index++) medium.dayLevels[index] = 2;
+    _allocationDraft = medium;
+    [self updatePlanControls];
+    [_panel makeFirstResponder:nil];
+}
+
+- (void)showReuseWorkdaysMenu:(id)sender {
+    (void)sender;
+    if (!_reuseWorkdaysButton) return;
+    NSMenu *menu = [[NSMenu alloc] initWithTitle:@"复用其他模型设置"];
+    menu.autoenablesItems = NO;
+    CLBProviderID currentID = _contextProviderID ?: CLBProviderIDCodex;
+    for (CLBProviderContext *context in self.providerRegistry.contexts) {
+        if ([context.provider.providerID isEqualToString:currentID]) continue;
+        [context initializePlanningIfNeeded];
+        CLBAllocation source = context.statePtr->allocation;
+        BOOL valid = CLBAllocationIsValid(source);
+        NSString *title = valid
+            ? [NSString stringWithFormat:@"%@ · %ld 天 · 保留 %.0f%%",
+                context.provider.displayName,
+                (long)CLBWorkdayCount(source.workdayMask),
+                source.reserve]
+            : [NSString stringWithFormat:@"%@ · 暂无可复用设置", context.provider.displayName];
+        NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:title
+                                                      action:@selector(applyReusedWorkdaysFromMenuItem:)
+                                               keyEquivalent:@""];
+        item.target = self;
+        item.representedObject = context.provider.providerID;
+        item.enabled = valid;
+        [menu addItem:item];
+    }
+    [menu addItem:NSMenuItem.separatorItem];
+    NSMenuItem *hint = [[NSMenuItem alloc] initWithTitle:@"复制工作日、保留额度与每日档位"
+                                                  action:nil
+                                           keyEquivalent:@""];
+    hint.enabled = NO;
+    [menu addItem:hint];
+    [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, -4) inView:_reuseWorkdaysButton];
+}
+
+- (void)applyReusedWorkdaysFromMenuItem:(NSMenuItem *)item {
+    CLBProviderID providerID = item.representedObject;
+    if (![providerID isKindOfClass:NSString.class]) return;
+    [self applyReusedWorkdaysFromProviderID:providerID];
+}
+
+- (void)applyReusedWorkdaysFromProviderID:(CLBProviderID)providerID {
+    if (providerID.length == 0 || [providerID isEqualToString:_contextProviderID]) return;
+    CLBProviderContext *context = [self.providerRegistry contextForID:providerID];
+    if (!context) return;
+    [context initializePlanningIfNeeded];
+    CLBAllocation source = context.statePtr->allocation;
+    if (!CLBAllocationIsValid(source)) return;
+    [self beginPlanningDraftIfNeeded];
+    _allocationDraft = source;
+    _workdayDraftMask = source.workdayMask;
+    _reserveDraft = CLBValidReservePercentForMask((NSInteger)llround(source.reserve), source.workdayMask);
+    [self updatePlanControls];
+    [_panel makeFirstResponder:nil];
+}
+
 - (void)changeWorkday:(NSButton *)sender {
     [self setWorkdayLevelFromStep:sender direction:0];
 }
@@ -813,7 +921,6 @@
         return;
     }
     [self beginPlanningDraftIfNeeded];
-    NSInteger previousCount = _allocationDraft.segmentCount;
     _allocationDraft = CLBSetDayLevelInAllocation(_allocationDraft, day, nextLevel);
     _workdayDraftMask = _allocationDraft.workdayMask;
     NSInteger clampedReserve = CLBValidReservePercentForMask(_reserveDraft, _workdayDraftMask);
@@ -823,9 +930,6 @@
         [self showPlanNotice:[NSString stringWithFormat:
             @"有额度日期减少至 %ld 天，保留额度上限调整为 %ld%%",
             (long)_allocationDraft.segmentCount, (long)_reserveDraft]];
-    } else if (_allocationDraft.segmentCount != previousCount) {
-        [self showPlanNotice:[NSString stringWithFormat:@"已更新为 %ld 个有额度日期",
-            (long)_allocationDraft.segmentCount]];
     }
     [self updatePlanControls];
     [_panel makeFirstResponder:sender.enabled ? sender : nil];

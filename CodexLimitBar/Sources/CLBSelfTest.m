@@ -268,7 +268,8 @@ static BOOL CLBStatusHasClaudeTint(CLBBatteryStatusView *view) {
         NSRect cycleBounds = cycleCard.frame;
         NSArray<NSView *> *cycleContents = @[
             _cycleStartValue, _cycleArrowValue, _cycleEndValue, _chartView,
-            _thirdPartyQuotaValue, calendarTitle, _clearWorkdaysButton, _dailyChartView, _workdayCalendar
+            _thirdPartyQuotaValue, calendarTitle, _clearWorkdaysButton,
+            _midLevelWorkdaysButton, _reuseWorkdaysButton, _dailyChartView, _workdayCalendar
         ];
         for (NSView *view in cycleContents) {
             if (view == _thirdPartyQuotaValue && view.hidden) continue;
@@ -835,6 +836,23 @@ static BOOL CLBStatusHasClaudeTint(CLBBatteryStatusView *view) {
         && _allocationDraft.dayLevels[0] == 1
         && _confirmPlanningButton.enabled
         && _clearWorkdaysButton.enabled;
+    [_midLevelWorkdaysButton performClick:nil];
+    levelButtonPassed = levelButtonPassed && _workdayDraftMask == CLBAllWorkdaysMask
+        && _allocationDraft.dayLevels[0] == 2 && _allocationDraft.dayLevels[6] == 2
+        && !_midLevelWorkdaysButton.enabled
+        && _confirmPlanningButton.enabled;
+    CLBProviderContext *reuseSourceContext = [self.providerRegistry contextForID:CLBProviderIDCodex];
+    [reuseSourceContext initializePlanningIfNeeded];
+    CLBAllocation savedCodexAlloc = reuseSourceContext.statePtr->allocation;
+    CLBAllocation customSource = CLBDefaultAllocationForMask(5, 25, 31);
+    customSource.dayLevels[0] = 3;
+    reuseSourceContext.statePtr->allocation = customSource;
+    [self applyReusedWorkdaysFromProviderID:CLBProviderIDCodex];
+    levelButtonPassed = levelButtonPassed && _workdayDraftMask == 31
+        && _reserveDraft == 25
+        && _allocationDraft.dayLevels[0] == 3
+        && _midLevelWorkdaysButton.enabled;
+    reuseSourceContext.statePtr->allocation = savedCodexAlloc;
     _allocationDraft = beforeSingleDayBoundary;
     _workdayDraftMask = beforeSingleDayMask;
     _reserveDraft = beforeSingleDayReserve;
