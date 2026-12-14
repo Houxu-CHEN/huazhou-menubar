@@ -194,7 +194,7 @@ static BOOL CLBStatusHasClaudeTint(CLBBatteryStatusView *view) {
     BOOL buttonGeometry = _workdayButtons.count == 7
         && fabs(NSMinX(_workdayButtons.firstObject.frame)) < 0.001
         && fabs(NSMaxX(_workdayButtons.lastObject.frame) - 272.0) < 0.001
-        && NSHeight(_workdayButtons.firstObject.frame) == 120.0
+        && NSHeight(_workdayButtons.firstObject.frame) == 100.0
         && _workdayIncreaseButtons.count == 7 && _workdayDecreaseButtons.count == 7;
     for (NSInteger index = 1; index < 7 && buttonGeometry; index++) {
         buttonGeometry = fabs(NSMinX(_workdayButtons[index].frame)
@@ -254,7 +254,7 @@ static BOOL CLBStatusHasClaudeTint(CLBBatteryStatusView *view) {
         }
         if (![view isKindOfClass:CLBPanelCard.class] || NSMinX(view.frame) != 6.0
             || NSWidth(view.frame) != 288.0 || view == primaryCard) continue;
-        if (NSHeight(view.frame) == 237.0) cycleCard = (CLBPanelCard *)view;
+        if (NSHeight(view.frame) == 274.0) cycleCard = (CLBPanelCard *)view;
         if (NSHeight(view.frame) == 75.0) controlCard = (CLBPanelCard *)view;
     }
     BOOL primaryGeometryPassed = primaryCard != nil;
@@ -276,7 +276,7 @@ static BOOL CLBStatusHasClaudeTint(CLBBatteryStatusView *view) {
         NSRect cycleBounds = cycleCard.frame;
         NSArray<NSView *> *cycleContents = @[
             _cycleStartValue, _cycleArrowValue, _cycleEndValue, _chartView,
-            _thirdPartyQuotaValue, calendarTitle, _workdayCalendar
+            _thirdPartyQuotaValue, calendarTitle, _dailyChartView, _workdayCalendar
         ];
         for (NSView *view in cycleContents) {
             if (view == _thirdPartyQuotaValue && view.hidden) continue;

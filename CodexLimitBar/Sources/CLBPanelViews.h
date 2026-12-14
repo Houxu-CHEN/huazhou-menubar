@@ -13,6 +13,11 @@
 @property(nonatomic) CLBAllocation displayedAllocation;
 @end
 
+@interface CLBDailyQuotaChartView : NSView
+@property(nonatomic) CLBAllocation displayedAllocation;
+@property(nonatomic) NSInteger currentDayIndex;
+@end
+
 @interface CLBKeyPanel : NSPanel
 @end
 

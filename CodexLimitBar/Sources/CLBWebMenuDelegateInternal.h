@@ -46,6 +46,7 @@ FOUNDATION_EXPORT const NSTimeInterval CLBProviderRotateIntervalSeconds;
     NSTextField *_helpText;
     NSButton *_helpCloseButton;
     CLBQuotaChartView *_chartView;
+    CLBDailyQuotaChartView *_dailyChartView;
     NSButton *_settingsButton;
     NSPopover *_settingsPopover;
     NSTimeInterval _settingsPopoverClosedAt;

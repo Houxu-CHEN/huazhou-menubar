@@ -131,6 +131,127 @@
     [right drawAtPoint:NSMakePoint(NSWidth(track) - [right sizeWithAttributes:small].width, 9) withAttributes:small];
 }
 @end
+
+@implementation CLBDailyQuotaChartView
+- (void)drawRect:(NSRect)dirtyRect {
+    (void)dirtyRect;
+    CGFloat width = NSWidth(self.bounds);
+    CGFloat height = NSHeight(self.bounds);
+    CGFloat topPad = 6.0;
+    CGFloat bottomPad = 4.0;
+    CGFloat plotHeight = MAX(1.0, height - topPad - bottomPad);
+    CGFloat baselineY = bottomPad;
+
+    // Subtle Apple Charts horizontal gridlines (0%, 50%, 100%)
+    for (NSInteger line = 0; line < 3; line++) {
+        CGFloat y = baselineY + plotHeight * ((CGFloat)line / 2.0);
+        NSBezierPath *grid = [NSBezierPath bezierPath];
+        [grid moveToPoint:NSMakePoint(0.0, y)];
+        [grid lineToPoint:NSMakePoint(width, y)];
+        grid.lineWidth = 0.5;
+        if (line > 0) {
+            CGFloat dash[2] = {2.0, 2.5};
+            [grid setLineDash:dash count:2 phase:0.0];
+        }
+        [[NSColor.separatorColor colorWithAlphaComponent:(line == 0 ? 0.38 : 0.22)] setStroke];
+        [grid stroke];
+    }
+
+    double dailyPool = 0.0;
+    double maxDay = 0.0;
+    double cumulative[7];
+    for (NSInteger index = 0; index < 7; index++) {
+        double value = MAX(0.0, self.displayedAllocation.dayQuotas[index]);
+        dailyPool += value;
+        if (value > maxDay) maxDay = value;
+        cumulative[index] = dailyPool;
+    }
+
+    CGFloat columnWidth = (width - 18.0) / 7.0;
+    NSPoint curvePoints[7];
+    for (NSInteger index = 0; index < 7; index++) {
+        CGFloat centerX = (columnWidth + 3.0) * index + columnWidth / 2.0;
+        double cumRatio = dailyPool > 0.001 ? CLBClamp(cumulative[index] / dailyPool, 0.0, 1.0) : 0.0;
+        curvePoints[index] = NSMakePoint(centerX, baselineY + plotHeight * cumRatio);
+    }
+
+    // Cumulative integral area + piecewise-linear curve (slope = daily quota)
+    if (dailyPool > 0.001) {
+        NSBezierPath *curve = [NSBezierPath bezierPath];
+        [curve moveToPoint:curvePoints[0]];
+        for (NSInteger index = 1; index < 7; index++) {
+            [curve lineToPoint:curvePoints[index]];
+        }
+
+        NSBezierPath *area = [curve copy];
+        [area lineToPoint:NSMakePoint(curvePoints[6].x, baselineY)];
+        [area lineToPoint:NSMakePoint(curvePoints[0].x, baselineY)];
+        [area closePath];
+
+        NSGradient *areaGradient = [[NSGradient alloc]
+            initWithStartingColor:[NSColor.controlAccentColor colorWithAlphaComponent:0.16]
+                      endingColor:[NSColor.controlAccentColor colorWithAlphaComponent:0.02]];
+        [NSGraphicsContext saveGraphicsState];
+        [area addClip];
+        [areaGradient drawInRect:NSMakeRect(0.0, baselineY, width, plotHeight) angle:270.0];
+        [NSGraphicsContext restoreGraphicsState];
+
+        curve.lineWidth = 1.5;
+        curve.lineCapStyle = NSLineCapStyleRound;
+        curve.lineJoinStyle = NSLineJoinStyleRound;
+        [[NSColor.controlAccentColor colorWithAlphaComponent:0.78] setStroke];
+        [curve stroke];
+    }
+
+    // 7-day vertical bar chart aligned with workday columns
+    double barScale = MAX(maxDay, dailyPool / 3.0);
+    if (barScale < 1.0) barScale = 1.0;
+    CGFloat barWidth = 16.0;
+    NSColor *dailyColor = CLBDailyColor();
+    for (NSInteger index = 0; index < 7; index++) {
+        double value = MAX(0.0, self.displayedAllocation.dayQuotas[index]);
+        NSInteger level = CLBClamp(self.displayedAllocation.dayLevels[index], 0, 3);
+        CGFloat centerX = (columnWidth + 3.0) * index + columnWidth / 2.0;
+        CGFloat barX = floor(centerX - barWidth / 2.0);
+        BOOL isToday = (index == self.currentDayIndex);
+
+        if (level == 0 || value <= 0.01) {
+            NSRect zeroBar = NSMakeRect(barX, baselineY, barWidth, 2.0);
+            NSBezierPath *zeroPath = [NSBezierPath bezierPathWithRoundedRect:zeroBar xRadius:1.0 yRadius:1.0];
+            [[NSColor.labelColor colorWithAlphaComponent:0.12] setFill];
+            [zeroPath fill];
+        } else {
+            double ratio = CLBClamp(value / barScale, 0.0, 1.0);
+            CGFloat barHeight = MAX(5.0, round(plotHeight * ratio));
+            NSRect barRect = NSMakeRect(barX, baselineY, barWidth, barHeight);
+            CGFloat radius = MIN(4.0, barHeight / 2.0);
+            NSBezierPath *barPath = [NSBezierPath bezierPathWithRoundedRect:barRect xRadius:radius yRadius:radius];
+            NSColor *topColor = isToday
+                ? [dailyColor blendedColorWithFraction:0.18 ofColor:NSColor.controlAccentColor]
+                : dailyColor;
+            NSColor *bottomColor = [topColor colorWithAlphaComponent:0.72];
+            NSGradient *barGradient = [[NSGradient alloc] initWithStartingColor:topColor endingColor:bottomColor];
+            [NSGraphicsContext saveGraphicsState];
+            [barPath addClip];
+            [barGradient drawInRect:barRect angle:270.0];
+            [NSGraphicsContext restoreGraphicsState];
+        }
+
+        // Integral node dot
+        if (dailyPool > 0.001) {
+            CGFloat dotRadius = isToday ? 2.6 : 1.8;
+            NSPoint pt = curvePoints[index];
+            NSRect dotRect = NSMakeRect(pt.x - dotRadius, pt.y - dotRadius, dotRadius * 2.0, dotRadius * 2.0);
+            NSBezierPath *dot = [NSBezierPath bezierPathWithOvalInRect:dotRect];
+            [NSColor.controlBackgroundColor setFill];
+            [dot fill];
+            [NSColor.controlAccentColor setStroke];
+            dot.lineWidth = isToday ? 1.5 : 1.1;
+            [dot stroke];
+        }
+    }
+}
+@end
 BOOL CLBWriteViewPNG(NSView *view, NSString *path) {
     if (!view || path.length == 0) return NO;
     [view displayIfNeeded];
@@ -273,31 +394,17 @@ int CLBRenderBarSample(double used, NSString *path) {
     };
     NSString *percent = [NSString stringWithFormat:@"%.0f%%", self.quotaPercent];
     NSSize percentSize = [percent sizeWithAttributes:percentAttributes];
-    [percent drawAtPoint:NSMakePoint(floor((NSWidth(self.bounds) - percentSize.width) / 2.0), 5.0)
+    [percent drawAtPoint:NSMakePoint(floor((NSWidth(self.bounds) - percentSize.width) / 2.0), 4.0)
           withAttributes:percentAttributes];
-
-    CGFloat barWidth = 15.0;
-    CGFloat barHeight = 3.0;
-    CGFloat barGap = 2.5;
-    CGFloat barX = floor((NSWidth(self.bounds) - barWidth) / 2.0);
-    CGFloat topBarY = 41.0;
-    for (NSInteger barIndex = 0; barIndex < 3; barIndex++) {
-        NSInteger threshold = 3 - barIndex;
-        BOOL filled = clampedLevel >= threshold;
-        NSRect barRect = NSMakeRect(barX, topBarY + barIndex * (barHeight + barGap), barWidth, barHeight);
-        NSBezierPath *barPath = [NSBezierPath bezierPathWithRoundedRect:barRect xRadius:1.5 yRadius:1.5];
-        [(filled ? accentColor : [NSColor.labelColor colorWithAlphaComponent:0.09]) setFill];
-        [barPath fill];
-    }
 
     NSArray<NSString *> *levels = @[@"无", @"低", @"中", @"高"];
     NSString *levelText = levels[(NSUInteger)clampedLevel];
     NSDictionary<NSAttributedStringKey, id> *levelAttributes = @{
-        NSFontAttributeName: [NSFont systemFontOfSize:9.5 weight:NSFontWeightSemibold],
+        NSFontAttributeName: [NSFont systemFontOfSize:10.0 weight:NSFontWeightSemibold],
         NSForegroundColorAttributeName: selected ? accentColor : NSColor.tertiaryLabelColor,
     };
     NSSize levelSize = [levelText sizeWithAttributes:levelAttributes];
-    [levelText drawAtPoint:NSMakePoint(floor((NSWidth(self.bounds) - levelSize.width) / 2.0), 59.0)
+    [levelText drawAtPoint:NSMakePoint(floor((NSWidth(self.bounds) - levelSize.width) / 2.0), 38.0)
             withAttributes:levelAttributes];
 
     NSColor *weekdayColor = self.currentDay
@@ -318,9 +425,9 @@ int CLBRenderBarSample(double used, NSString *path) {
     };
     NSSize weekdaySize = [self.weekdayText sizeWithAttributes:weekdayAttributes];
     NSSize dateSize = [self.dateText sizeWithAttributes:dateAttributes];
-    [self.weekdayText drawAtPoint:NSMakePoint(floor((NSWidth(self.bounds) - weekdaySize.width) / 2.0), 93.0)
+    [self.weekdayText drawAtPoint:NSMakePoint(floor((NSWidth(self.bounds) - weekdaySize.width) / 2.0), 73.0)
                    withAttributes:weekdayAttributes];
-    [self.dateText drawAtPoint:NSMakePoint(floor((NSWidth(self.bounds) - dateSize.width) / 2.0), 105.0)
+    [self.dateText drawAtPoint:NSMakePoint(floor((NSWidth(self.bounds) - dateSize.width) / 2.0), 85.0)
                 withAttributes:dateAttributes];
 
     if (self.currentDay) {

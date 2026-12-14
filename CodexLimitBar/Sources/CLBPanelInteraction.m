@@ -25,14 +25,14 @@
     CGFloat x = 14.0 + floor((272.0 - totalWidth) / 2.0);
     _cycleStartValue.font = dateFont;
     _cycleStartValue.stringValue = startText;
-    _cycleStartValue.frame = NSMakeRect(x, 151 + calendarOffset, startWidth, 17);
+    _cycleStartValue.frame = NSMakeRect(x, 150 + calendarOffset, startWidth, 17);
     x += startWidth + 6.0;
     _cycleArrowValue.font = arrowFont;
-    _cycleArrowValue.frame = NSMakeRect(x, 152 + calendarOffset, arrowWidth, 16);
+    _cycleArrowValue.frame = NSMakeRect(x, 151 + calendarOffset, arrowWidth, 16);
     x += arrowWidth + 6.0;
     _cycleEndValue.font = dateFont;
     _cycleEndValue.stringValue = endText;
-    _cycleEndValue.frame = NSMakeRect(x, 151 + calendarOffset, endWidth, 17);
+    _cycleEndValue.frame = NSMakeRect(x, 150 + calendarOffset, endWidth, 17);
     _cycleStartValue.textColor = NSColor.labelColor;
     _cycleEndValue.textColor = NSColor.labelColor;
     _cycleStartValue.accessibilityLabel = [NSString stringWithFormat:@"周期开始%@", startText];
@@ -52,7 +52,7 @@
     content.layer.masksToBounds = YES;
     controller.view = content;
     CLBPanelCard *primaryCard = [[CLBPanelCard alloc] initWithFrame:NSMakeRect(6, 181, 288, 151)];
-    CLBPanelCard *cycleCard = [[CLBPanelCard alloc] initWithFrame:NSMakeRect(6, 127, 288, 237)];
+    CLBPanelCard *cycleCard = [[CLBPanelCard alloc] initWithFrame:NSMakeRect(6, 127, 288, 274)];
     CLBPanelCard *controlCard = [[CLBPanelCard alloc] initWithFrame:NSMakeRect(6, 43, 288, 75)];
     [content addSubview:primaryCard];
     [content addSubview:cycleCard];
@@ -187,14 +187,14 @@
     [content addSubview:_cycleArrowValue];
     [content addSubview:_cycleEndValue];
 
-    _chartView = [[CLBQuotaChartView alloc] initWithFrame:NSMakeRect(14, 107, 272, 28)];
+    _chartView = [[CLBQuotaChartView alloc] initWithFrame:NSMakeRect(14, 106, 272, 28)];
     _chartView.hasQuota = NO;
     _chartView.accessibilityElement = YES;
     _chartView.accessibilityRole = NSAccessibilityImageRole;
     [content addSubview:_chartView];
 
     _thirdPartyQuotaValue = [self labelWithString:@"第三方 Claude：—"
-        frame:NSMakeRect(14, -65, 272, 14) font:[NSFont systemFontOfSize:11.0 weight:NSFontWeightMedium]];
+        frame:NSMakeRect(14, -101, 272, 14) font:[NSFont systemFontOfSize:11.0 weight:NSFontWeightMedium]];
     _thirdPartyQuotaValue.hidden = YES;
     [content addSubview:_thirdPartyQuotaValue];
 
@@ -205,10 +205,36 @@
     [content addSubview:_fiveHourDialView];
 
     NSTextField *calendarLabel = [self labelWithString:@"每日用量"
-                                                 frame:NSMakeRect(14, 271, 100, 16)
+                                                 frame:NSMakeRect(14, 308, 100, 16)
                                                   font:[NSFont systemFontOfSize:12.0 weight:NSFontWeightSemibold]];
     [content addSubview:calendarLabel];
-    _workdayCalendar = [[NSView alloc] initWithFrame:NSMakeRect(14, 142, 272, 120)];
+    NSTextField *chartLegend = [self labelWithString:@""
+                                               frame:NSMakeRect(156, 309, 130, 14)
+                                                font:[NSFont systemFontOfSize:9.5 weight:NSFontWeightMedium]];
+    chartLegend.alignment = NSTextAlignmentRight;
+    chartLegend.accessibilityElement = NO;
+    NSMutableParagraphStyle *legendStyle = [[NSMutableParagraphStyle alloc] init];
+    legendStyle.alignment = NSTextAlignmentRight;
+    NSMutableAttributedString *legendText = [[NSMutableAttributedString alloc] init];
+    NSDictionary *dotDaily = @{NSFontAttributeName: [NSFont systemFontOfSize:8.5], NSForegroundColorAttributeName: CLBDailyColor(), NSParagraphStyleAttributeName: legendStyle};
+    NSDictionary *dotCum = @{NSFontAttributeName: [NSFont systemFontOfSize:8.5], NSForegroundColorAttributeName: NSColor.controlAccentColor, NSParagraphStyleAttributeName: legendStyle};
+    NSDictionary *legendAttr = @{NSFontAttributeName: [NSFont systemFontOfSize:9.5 weight:NSFontWeightMedium], NSForegroundColorAttributeName: NSColor.secondaryLabelColor, NSParagraphStyleAttributeName: legendStyle};
+    [legendText appendAttributedString:[[NSAttributedString alloc] initWithString:@"● " attributes:dotDaily]];
+    [legendText appendAttributedString:[[NSAttributedString alloc] initWithString:@"每日  " attributes:legendAttr]];
+    [legendText appendAttributedString:[[NSAttributedString alloc] initWithString:@"● " attributes:dotCum]];
+    [legendText appendAttributedString:[[NSAttributedString alloc] initWithString:@"累计" attributes:legendAttr]];
+    chartLegend.attributedStringValue = legendText;
+    [content addSubview:chartLegend];
+
+    _dailyChartView = [[CLBDailyQuotaChartView alloc] initWithFrame:NSMakeRect(14, 248, 272, 54)];
+    _dailyChartView.displayedAllocation = _allocation;
+    _dailyChartView.currentDayIndex = -1;
+    _dailyChartView.accessibilityElement = YES;
+    _dailyChartView.accessibilityRole = NSAccessibilityImageRole;
+    _dailyChartView.accessibilityLabel = @"每日用量柱状与累计曲线图";
+    [content addSubview:_dailyChartView];
+
+    _workdayCalendar = [[NSView alloc] initWithFrame:NSMakeRect(14, 142, 272, 100)];
     NSMutableArray<NSButton *> *workdayButtons = [NSMutableArray arrayWithCapacity:7];
     NSMutableArray<NSButton *> *increaseButtons = [NSMutableArray arrayWithCapacity:7];
     NSMutableArray<NSButton *> *decreaseButtons = [NSMutableArray arrayWithCapacity:7];
@@ -216,18 +242,18 @@
     for (NSInteger index = 0; index < 7; index++) {
         CGFloat left = (columnWidth + 3.0) * index;
         CLBWorkdayButton *button = [[CLBWorkdayButton alloc] initWithFrame:NSMakeRect(
-            left, 0, columnWidth, 120
+            left, 0, columnWidth, 100
         )];
         [button setButtonType:NSButtonTypeMomentaryChange];
         button.bordered = NO;
         button.title = @"";
         button.tag = index + 1;
         button.accessibilityRole = NSAccessibilityGroupRole;
-        CLBStepButton *incButton = [[CLBStepButton alloc] initWithFrame:NSMakeRect(4, 20, NSWidth(button.bounds) - 8, 16)];
+        CLBStepButton *incButton = [[CLBStepButton alloc] initWithFrame:NSMakeRect(4, 18, NSWidth(button.bounds) - 8, 16)];
         incButton.symbolName = @"plus";
         incButton.target = self;
         incButton.action = @selector(increaseWorkdayLevel:);
-        CLBStepButton *decButton = [[CLBStepButton alloc] initWithFrame:NSMakeRect(4, 74, NSWidth(button.bounds) - 8, 16)];
+        CLBStepButton *decButton = [[CLBStepButton alloc] initWithFrame:NSMakeRect(4, 54, NSWidth(button.bounds) - 8, 16)];
         decButton.symbolName = @"minus";
         decButton.target = self;
         decButton.action = @selector(decreaseWorkdayLevel:);
@@ -486,6 +512,10 @@
     [self layoutWorkdayCalendar];
     NSUInteger mask = _hasPlanningDraft ? _workdayDraftMask : _workdayMask;
     CLBAllocation shown = _hasPlanningDraft ? _allocationDraft : _allocation;
+    _dailyChartView.displayedAllocation = shown;
+    _dailyChartView.currentDayIndex = (_hasCachedQuota && _cachedCycleStart > 0.0)
+        ? (_cachedLocalTodayOrdinal - 1) : -1;
+    [_dailyChartView setNeedsDisplay:YES];
     NSDateFormatter *weekdayFormatter = [NSDateFormatter new];
     weekdayFormatter.locale = [[NSLocale alloc] initWithLocaleIdentifier:@"zh_CN"];
     weekdayFormatter.timeZone = NSTimeZone.localTimeZone;

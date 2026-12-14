@@ -35,7 +35,7 @@ NSString *const CLBLegacyDefaultsDomain = @"com.cataster.HuazhouWebMenu";
 NSString *const CLBDefaultsMigrationKey = @"HuazhouPublicIdentityMigrationV1";
 const CGFloat CLBPanelWidth = 300.0;
 const CGFloat CLBPanelHeight = 340.0;
-const CGFloat CLBPlanningExpansion = 192.0;
+const CGFloat CLBPlanningExpansion = 228.0;
 const NSUInteger CLBAllWorkdaysMask = 0x7f;
 
 void CLBMigrateChartModeToBar(NSUserDefaults *defaults) {
