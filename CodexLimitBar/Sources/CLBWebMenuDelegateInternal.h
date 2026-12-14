@@ -187,6 +187,10 @@ FOUNDATION_EXPORT const NSTimeInterval CLBProviderRotateIntervalSeconds;
 - (NSTextField *)labelWithString:(NSString *)string frame:(NSRect)frame font:(NSFont *)font;
 - (void)layoutCycleStart:(NSString *)startText end:(NSString *)endText;
 - (void)buildPanel;
+- (NSArray<CLBProviderContext *> *)visiblePanelProviderContexts;
+- (NSInteger)panelSegmentForProviderID:(CLBProviderID)providerID;
+- (BOOL)switchAwayFromHiddenPanelProvider;
+- (void)syncProviderControl;
 - (void)selectPanelProvider:(NSSegmentedControl *)sender;
 - (void)setRefreshButtonSymbol:(NSString *)symbol
                        label:(NSString *)label

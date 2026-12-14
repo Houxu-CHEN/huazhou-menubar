@@ -157,25 +157,17 @@ static BOOL CLBStatusHasClaudeTint(CLBBatteryStatusView *view) {
     _statusContent.displayMode = _statusDisplayMode;
     [self buildPanel];
     CGFloat providerTopBeforeToggle = NSMinY(_providerControl.frame);
+    BOOL filteredProviderControlPassed = _providerControl.segmentCount == 1
+        && [[_providerControl labelForSegment:0] isEqual:@"Codex"]
+        && [_providerControl.accessibilityLabel isEqual:@"额度来源"];
     [self toggleThirdParty:nil];
-    providersPassed = providersPassed && _providerControl.segmentCount == 3
+    providersPassed = providersPassed && filteredProviderControlPassed
+        && _providerControl.segmentCount == 1
         && [testDefaults boolForKey:CLBTrackGeminiThirdPartyDefaultsKey]
         && providerTopBeforeToggle > 400.0
         && NSMinY(_providerControl.frame) == providerTopBeforeToggle;
-    _providerControl.selectedSegment = 1;
-    [self selectPanelProvider:_providerControl];
-    providersPassed = providersPassed && [_contextProviderID isEqualToString:CLBProviderIDGemini]
-        && !_thirdPartyQuotaValue.hidden && [_thirdPartyQuotaValue.stringValue containsString:@"27%"]
-        && [_thirdPartyQuotaValue.stringValue containsString:@"38%"]
-        && ![_thirdPartyQuotaValue.stringValue containsString:@"倒计时"]
-        && NSMinY(_thirdPartyQuotaValue.frame) >= 127.0
-        && NSMaxY(_thirdPartyQuotaValue.frame) + 1 <= NSMinY(_workdayCalendar.frame)
-        && NSMaxY(_workdayCalendar.frame) + 8 <= NSMinY(_chartView.frame);
-    _providerControl.selectedSegment = 0;
-    [self selectPanelProvider:_providerControl];
-    providersPassed = providersPassed && _thirdPartyQuotaValue.hidden;
     [self toggleThirdParty:nil];
-    providersPassed = providersPassed && _providerControl.segmentCount == 3
+    providersPassed = providersPassed && _providerControl.segmentCount == 1
         && _thirdPartyQuotaValue.hidden;
     [self switchProviderContext:NO];
     _providerControl.selectedSegment = 0;
@@ -646,6 +638,8 @@ static BOOL CLBStatusHasClaudeTint(CLBBatteryStatusView *view) {
     CLBQuotaSnapshot *geminiFixture = CLBQuotaSnapshotFromAgyUsage(payload, now);
     [self applyGeminiSnapshot:geminiFixture error:nil];
     [self applyGeminiSnapshot:nil error:[NSError errorWithDomain:@"test" code:1 userInfo:nil]];
+    [self toggleVisibleProvider:_showGeminiItem];
+    providersPassed = providersPassed && _providerControl.segmentCount == 2;
     _providerControl.selectedSegment = 1;
     [self selectPanelProvider:_providerControl];
     BOOL providerPassed = _contextGemini && !_fiveHourDialView.hidden
@@ -676,7 +670,6 @@ static BOOL CLBStatusHasClaudeTint(CLBBatteryStatusView *view) {
     [self changeReserveDraft:_reserveSlider];
     [self cancelPlanningDraft:nil];
     providerPassed = providerPassed && _reservePreference == 20 && !_hasPlanningDraft;
-    [self toggleVisibleProvider:_showGeminiItem];
     [self selectDualLayout:_dualSplitItem];
     providerPassed = providerPassed && _statusContent.providerMode == CLBStatusProviderSplitRing
         && _statusContent.codexWeeklyFill == 21.0 && _statusContent.geminiWeeklyFill == 51.0
@@ -785,6 +778,9 @@ static BOOL CLBStatusHasClaudeTint(CLBBatteryStatusView *view) {
     providerPassed = providerPassed && _statusContent.plan.remaining == 21.0
         && _showCodexItem.state == NSControlStateValueOn
         && _showGeminiItem.state == NSControlStateValueOff;
+    [self toggleVisibleProvider:_showGeminiItem];
+    _providerControl.selectedSegment = [self panelSegmentForProviderID:CLBProviderIDGemini];
+    [self selectPanelProvider:_providerControl];
     CLBQuotaSnapshot *claudeFixture = CLBQuotaSnapshotFromClaudeUsage(@{
         @"weekly": @{@"used_percent": @30, @"resets_at": @(now + 4 * 86400)},
         @"five_hour": @{@"used_percent": @45, @"resets_at": @(now + 3 * 3600)}
@@ -980,6 +976,7 @@ static BOOL CLBStatusHasClaudeTint(CLBBatteryStatusView *view) {
         _statusContent.claudeWeeklyFill, _statusContent.claudeSecondaryFill,
         _statusContent.claudeWeeklyText.UTF8String, _statusContent.claudeSecondaryText.UTF8String,
         _statusItem.button.toolTip.UTF8String);
+    NSInteger claudeControlSegment = [self panelSegmentForProviderID:CLBProviderIDClaude];
     BOOL claudeSelected = CLBStatusProviderCodex == 0 && CLBStatusProviderRotate == 1
         && CLBStatusProviderSplitRing == 2 && CLBStatusProviderGemini == 3 && CLBStatusProviderClaude == 4
         && CLBProviderModeIsSingle(CLBStatusProviderClaude)
@@ -994,7 +991,10 @@ static BOOL CLBStatusHasClaudeTint(CLBBatteryStatusView *view) {
         && _showCodexItem.state == NSControlStateValueOff && _showGeminiItem.state == NSControlStateValueOff
         && [_statusItem.button.toolTip hasPrefix:@"Claude：周70%，日"]
         && [_statusItem.button.accessibilityLabel isEqual:_statusItem.button.toolTip]
-        && _providerControl.selectedSegment == 2 && [_weeklyValue.stringValue isEqual:@"70%"]
+        && claudeControlSegment != NSNotFound && _providerControl.segmentCount == 1
+        && _providerControl.selectedSegment == claudeControlSegment
+        && [[_providerControl labelForSegment:claudeControlSegment] isEqual:@"Claude"]
+        && [_weeklyValue.stringValue isEqual:@"70%"]
         && _thirdPartyQuotaValue.hidden;
     [self selectClaudeStatusQuota:_claudeFiveHourStatusItem];
     CGFloat claudeBatteryWidth = _statusContent.requiredWidth;
@@ -1012,16 +1012,20 @@ static BOOL CLBStatusHasClaudeTint(CLBBatteryStatusView *view) {
     [self confirmPlanningDraft:nil];
     BOOL claudePlanningPassed = _reservePreference == 35
         && [testDefaults integerForKey:CLBReservePercentDefaultsKey] == codexReserveStored;
+    [self toggleVisibleProvider:_showCodexItem];
+    [self toggleVisibleProvider:_showGeminiItem];
     [self toggleThirdParty:nil];
-    _providerControl.selectedSegment = 1;
+    _providerControl.selectedSegment = [self panelSegmentForProviderID:CLBProviderIDGemini];
     [self selectPanelProvider:_providerControl];
     BOOL claudePanelPassed = [_weeklyValue.stringValue isEqual:@"51%"]
         && !_thirdPartyQuotaValue.hidden && [_thirdPartyQuotaValue.stringValue containsString:@"27%"]
         && _statusContent.plan.remaining == 70;
-    _providerControl.selectedSegment = 2;
+    _providerControl.selectedSegment = [self panelSegmentForProviderID:CLBProviderIDClaude];
     [self selectPanelProvider:_providerControl];
     claudePanelPassed = claudePanelPassed && [_weeklyValue.stringValue isEqual:@"70%"]
         && _reservePreference == 35 && _thirdPartyQuotaValue.hidden;
+    [self toggleVisibleProvider:_showCodexItem];
+    [self toggleVisibleProvider:_showGeminiItem];
     BOOL claudePassed = claudeSelected && claudeBatteryPassed && claudeRingPassed
         && claudeMonochromePassed && claudePlanningPassed && claudePanelPassed;
     if (!claudePassed) fprintf(stderr, "claude detail selected=%d battery=%d ring=%d mono=%d planning=%d panel=%d mode=%ld fill=%.0f text=%s tooltip=%s\n",
@@ -1226,6 +1230,77 @@ static BOOL CLBStatusHasClaudeTint(CLBBatteryStatusView *view) {
     BOOL helpPopoverClosePassed = !_todayHelpButton.accessibilityExpanded && _settingsMenuOpen;
     _helpPopover = nil;
 
+    _visibleProviderMask = CLBAllVisibleProviders;
+    [testDefaults setInteger:_visibleProviderMask forKey:CLBVisibleProvidersMaskDefaultsKey];
+    [self switchToProviderID:CLBProviderIDClaude];
+    [self syncProviderControl];
+    BOOL providerVisibilityPassed = _providerControl.segmentCount == 3
+        && [self panelSegmentForProviderID:CLBProviderIDClaude] == 2
+        && [[_providerControl labelForSegment:2] isEqual:@"Claude"];
+    [self toggleVisibleProvider:_showClaudeItem];
+    providerVisibilityPassed = providerVisibilityPassed
+        && !(_visibleProviderMask & CLBVisibleProviderClaude)
+        && _providerControl.segmentCount == 2
+        && [self panelSegmentForProviderID:CLBProviderIDClaude] == NSNotFound
+        && [[_providerControl labelForSegment:0] isEqual:@"Codex"]
+        && [[_providerControl labelForSegment:1] isEqual:@"Gemini"]
+        && [_contextProviderID isEqualToString:CLBProviderIDCodex]
+        && _providerControl.selectedSegment == 0
+        && fabs(NSMidX(_providerControl.frame) - CLBPanelWidth / 2.0) <= 1.0
+        && NSMaxX(_providerControl.frame) <= NSMinX(_refreshButton.frame) - 8.0;
+    if (![testDefaults boolForKey:CLBTrackGeminiThirdPartyDefaultsKey]) {
+        [self toggleThirdParty:nil];
+    }
+    _geminiThirdPartySnapshot = CLBThirdPartyFixture();
+    _providerControl.selectedSegment = [self panelSegmentForProviderID:CLBProviderIDGemini];
+    [self selectPanelProvider:_providerControl];
+    providerVisibilityPassed = providerVisibilityPassed
+        && !(_visibleProviderMask & CLBVisibleProviderClaude)
+        && [_contextProviderID isEqualToString:CLBProviderIDGemini]
+        && !_thirdPartyQuotaValue.hidden
+        && [_thirdPartyQuotaValue.stringValue containsString:@"27%"]
+        && [_thirdPartyQuotaValue.stringValue containsString:@"38%"]
+        && ![_thirdPartyQuotaValue.stringValue containsString:@"倒计时"]
+        && NSMinY(_thirdPartyQuotaValue.frame) >= 127.0
+        && NSMaxY(_thirdPartyQuotaValue.frame) + 1 <= NSMinY(_workdayCalendar.frame)
+        && NSMaxY(_workdayCalendar.frame) + 8 <= NSMinY(_chartView.frame);
+    NSString *noClaudeScreenshot = NSProcessInfo.processInfo.environment[
+        @"HUAZHOU_SELFTEST_NO_CLAUDE_SCREENSHOT"
+    ];
+    if (noClaudeScreenshot.length) {
+        providerVisibilityPassed = providerVisibilityPassed
+            && CLBWriteViewPNG(_panel.contentView, noClaudeScreenshot);
+    }
+    [self toggleVisibleProvider:_showClaudeItem];
+    providerVisibilityPassed = providerVisibilityPassed
+        && (_visibleProviderMask & CLBVisibleProviderClaude)
+        && _providerControl.segmentCount == 3
+        && [self panelSegmentForProviderID:CLBProviderIDClaude] == 2
+        && [[_providerControl labelForSegment:2] isEqual:@"Claude"]
+        && [_contextProviderID isEqualToString:CLBProviderIDGemini]
+        && !_thirdPartyQuotaValue.hidden;
+    NSString *restoredClaudeScreenshot = NSProcessInfo.processInfo.environment[
+        @"HUAZHOU_SELFTEST_CLAUDE_RESTORED_SCREENSHOT"
+    ];
+    if (restoredClaudeScreenshot.length) {
+        providerVisibilityPassed = providerVisibilityPassed
+            && CLBWriteViewPNG(_panel.contentView, restoredClaudeScreenshot);
+    }
+    [self toggleVisibleProvider:_showCodexItem];
+    [self toggleVisibleProvider:_showGeminiItem];
+    providerVisibilityPassed = providerVisibilityPassed
+        && _visibleProviderMask == CLBVisibleProviderClaude
+        && _providerControl.segmentCount == 1
+        && [[_providerControl labelForSegment:0] isEqual:@"Claude"]
+        && [_contextProviderID isEqualToString:CLBProviderIDClaude];
+    fprintf(providerVisibilityPassed ? stdout : stderr,
+            "provider visibility self-test: %s (segments=%ld mask=%lu context=%s)\n",
+            providerVisibilityPassed ? "PASS" : "FAIL",
+            (long)_providerControl.segmentCount,
+            (unsigned long)_visibleProviderMask,
+            _contextProviderID.UTF8String ?: "nil");
+    fflush(stdout);
+
     _settingsMenuOpen = YES;
     [self closePanel];
     BOOL settingsPanelClosePassed = !_settingsMenuOpen;
@@ -1282,7 +1357,8 @@ static BOOL CLBStatusHasClaudeTint(CLBBatteryStatusView *view) {
         && cancelKeyboardPassed
         && cancelPassed && nonWorkingPreviewPassed && commitPassed
         && fitPassed && undoUIPassed && statusQuotaModePassed && statusDisplayModePassed && finalDayUI
-        && providerPassed && indicatorPassed && claudePassed && buttonsPassed && threeSlotPassed;
+        && providerPassed && indicatorPassed && claudePassed && buttonsPassed && threeSlotPassed
+        && providerVisibilityPassed;
     if (!buttonsPassed) fprintf(stderr, "planning buttons self-test failed\n");
     if (!claudePassed) fprintf(stderr, "Claude self-test mode=%d battery=%d ring=%d monochrome=%d planning=%d panel=%d\n",
         claudeSelected, claudeBatteryPassed, claudeRingPassed, claudeMonochromePassed, claudePlanningPassed, claudePanelPassed);

@@ -727,36 +727,31 @@ NSString *CLBBalanceHelpText(CLBQuotaPlan plan) {
     if (!abnormal) return nil;
     if (plan.signedDailyPercent > 100.0 || plan.amountAvailableToday > 100.0) {
         NSString *periodName = plan.allocation.segmentCount == 7 ? @"今天" : @"当前段";
-        NSString *batteryName = @"日电池";
         NSString *allocationName = plan.allocation.segmentCount == 7 ? @"今日设定额度" : @"当前段设定额度";
         return [NSString stringWithFormat:
-            @"前面时段未用完的额度结转到%@，当前结余%@%%个周额度百分点。面板与%@均按%@换算为%@%%。",
+            @"前几天省下的额度结转到了%@，累计可用 %@%% 周额度（按%@折算为 %@%%）。",
             periodName,
             CLBDisplayNumber(plan.amountAvailableToday),
-            batteryName,
             allocationName,
             CLBDisplayNumber(plan.signedDailyPercent)];
     }
 
     double overage = -plan.amountAvailableToday;
-    NSString *batteryName = @"日电池";
     NSString *allocationName = plan.allocation.segmentCount == 7 ? @"今日设定额度" : @"当前段设定额度";
     if (overage <= plan.allocation.reserve + 0.001) {
         return [NSString stringWithFormat:
-            @"截至当前周期段累计计划已超出%@%%个周额度百分点，正在使用%@%%保留。面板与%@均按%@%@%%换算为%@%%。",
+            @"累计用量比计划多出 %@%% 周额度，正借用保留额度（已用 %@%%）；按%@ %@%% 折算为 %@%%。",
             CLBDisplayNumber(overage),
             CLBDisplayNumber(MIN(overage, plan.allocation.reserve)),
-            batteryName,
             allocationName,
             CLBDisplayNumber(plan.allocation.dayQuotas[plan.currentPeriod - 1]),
             CLBSignedDisplayNumber(plan.signedDailyPercent)];
     }
 
     return [NSString stringWithFormat:
-        @"保留总额%@%%已用尽，并已穿透%@%%。面板与%@均按%@%@%%换算为%@%%。",
+        @"%@%% 保留额度已用完，额外超支 %@%% 周额度（按%@ %@%% 折算为 %@%%）。",
         CLBDisplayNumber(plan.allocation.reserve),
         CLBDisplayNumber(overage - plan.allocation.reserve),
-        batteryName,
         allocationName,
         CLBDisplayNumber(plan.allocation.dayQuotas[plan.currentPeriod - 1]),
         CLBSignedDisplayNumber(plan.signedDailyPercent)];

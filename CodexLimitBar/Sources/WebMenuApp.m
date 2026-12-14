@@ -568,8 +568,8 @@ static NSString *CLBStatusQuotaDescription(NSString *name, CLBProviderStatusQuot
     _fiveHourCountdownValue.stringValue = [NSString stringWithFormat:@"%@ %@ · %@",
         _fiveHourClockDirection == CLBFiveHourClockDirectionCountUp ? @"正计时" : @"倒计时",
         fiveHourClockText, fiveHourResetText];
-    _fiveHourCountdownValue.toolTip = [NSString stringWithFormat:@"5h %@，重置时间 %@",
-        _fiveHourClockDirection == CLBFiveHourClockDirectionCountUp ? @"正计时" : @"倒计时",
+    _fiveHourCountdownValue.toolTip = [NSString stringWithFormat:@"5 小时%@，%@ 重置",
+        _fiveHourClockDirection == CLBFiveHourClockDirectionCountUp ? @"已用" : @"剩余",
         fiveHourResetText];
     _expiredValue.frame = NSMakeRect(14, 236 + calendarOffset, 130, 14);
     _fiveHourDialView.accessibilityLabel = _hasCachedFiveHourQuota && _cachedFiveHourResetAt > 0

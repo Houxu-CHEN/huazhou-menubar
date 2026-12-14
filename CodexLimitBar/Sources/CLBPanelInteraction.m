@@ -58,20 +58,12 @@
     [content addSubview:cycleCard];
     [content addSubview:controlCard];
     _providerControl = [[NSSegmentedControl alloc] initWithFrame:NSMakeRect(48, 309, 202, 23)];
-    NSArray<CLBProviderContext *> *contexts = self.providerRegistry.contexts;
-    _providerControl.segmentCount = contexts.count;
     _providerControl.segmentStyle = NSSegmentStyleRounded;
-    _providerControl.selectedSegment = 0;
-    [contexts enumerateObjectsUsingBlock:^(CLBProviderContext *context, NSUInteger index, BOOL *stop) {
-        (void)stop;
-        [self->_providerControl setLabel:context.provider.displayName forSegment:index];
-        if ([context.provider.providerID isEqualToString:self->_contextProviderID])
-            self->_providerControl.selectedSegment = index;
-    }];
     _providerControl.target = self;
     _providerControl.action = @selector(selectPanelProvider:);
     _providerControl.accessibilityLabel = @"额度来源";
     [content addSubview:_providerControl];
+    [self syncProviderControl];
 
     _weeklyTitle = [self labelWithString:@"本周剩余"
                                    frame:NSMakeRect(18, 287, 116, 16)
@@ -217,7 +209,7 @@
     clearButton.bordered = NO;
     clearButton.focusRingType = NSFocusRingTypeNone;
     clearButton.font = [NSFont systemFontOfSize:10.0 weight:NSFontWeightMedium];
-    clearButton.toolTip = @"将 7 天每日用量草稿全部置零";
+    clearButton.toolTip = @"清空本周每日配额";
     clearButton.accessibilityLabel = @"将每日用量草稿全部清零";
     clearButton.accessibilityIdentifier = @"Huazhou.workday.clearAll";
     _clearWorkdaysButton = clearButton;
@@ -373,7 +365,7 @@
     _clockDirectionControl.target = self;
     _clockDirectionControl.action = @selector(selectFiveHourClockDirection:);
     _clockDirectionControl.accessibilityLabel = @"五小时表盘计时方向";
-    _clockDirectionControl.toolTip = @"切换表盘与状态栏钟显示剩余时间或已流逝时间";
+    _clockDirectionControl.toolTip = @"切换 5 小时倒计时 / 已用时长";
     [content addSubview:_clockDirectionControl];
 
     _undoReplanButton.frame = NSMakeRect(50, 36, 106, 27);
@@ -429,8 +421,71 @@
     [self updatePlanControls];
 }
 
+- (NSArray<CLBProviderContext *> *)visiblePanelProviderContexts {
+    CLBVisibleProvidersMask mask = _visibleProviderMask;
+    if (!(mask & CLBAllVisibleProviders)) mask = CLBAllVisibleProviders;
+    NSMutableArray<CLBProviderContext *> *contexts = [NSMutableArray arrayWithCapacity:3];
+    for (CLBProviderContext *context in self.providerRegistry.contexts) {
+        CLBProviderID providerID = context.provider.providerID;
+        CLBVisibleProvidersMask providerMask = 0;
+        if ([providerID isEqualToString:CLBProviderIDCodex]) providerMask = CLBVisibleProviderCodex;
+        else if ([providerID isEqualToString:CLBProviderIDGemini]) providerMask = CLBVisibleProviderGemini;
+        else if ([providerID isEqualToString:CLBProviderIDClaude]) providerMask = CLBVisibleProviderClaude;
+        if (providerMask && (mask & providerMask)) [contexts addObject:context];
+    }
+    return contexts;
+}
+
+- (NSInteger)panelSegmentForProviderID:(CLBProviderID)providerID {
+    if (!providerID) return NSNotFound;
+    NSArray<CLBProviderContext *> *contexts = [self visiblePanelProviderContexts];
+    for (NSUInteger index = 0; index < contexts.count; index++) {
+        if ([contexts[index].provider.providerID isEqualToString:providerID]) return (NSInteger)index;
+    }
+    return NSNotFound;
+}
+
+- (BOOL)switchAwayFromHiddenPanelProvider {
+    NSArray<CLBProviderContext *> *contexts = [self visiblePanelProviderContexts];
+    if (contexts.count == 0) return NO;
+    if (_contextProviderID && [self panelSegmentForProviderID:_contextProviderID] != NSNotFound) return NO;
+    CLBProviderID fallback = contexts.firstObject.provider.providerID;
+    if (!_contextProviderID && [fallback isEqualToString:CLBProviderIDCodex]) return NO;
+    [self switchToProviderID:fallback];
+    return YES;
+}
+
+- (void)syncProviderControl {
+    if (!_providerControl) return;
+    NSArray<CLBProviderContext *> *contexts = [self visiblePanelProviderContexts];
+    if (contexts.count == 0) return;
+    CLBProviderID selectedProviderID = _contextProviderID ?: CLBProviderIDCodex;
+    NSInteger selected = [self panelSegmentForProviderID:selectedProviderID];
+    if (selected == NSNotFound) {
+        CLBProviderID fallback = contexts.firstObject.provider.providerID;
+        if (![_contextProviderID isEqualToString:fallback]) [self switchToProviderID:fallback];
+        selected = 0;
+    }
+    CGFloat segmentWidth = contexts.count >= 3 ? 67.0 : (contexts.count == 2 ? 84.0 : 120.0);
+    if (_providerControl.segmentCount != (NSInteger)contexts.count) {
+        _providerControl.segmentCount = (NSInteger)contexts.count;
+    }
+    for (NSUInteger index = 0; index < contexts.count; index++) {
+        [_providerControl setLabel:contexts[index].provider.displayName forSegment:(NSInteger)index];
+        [_providerControl setWidth:segmentWidth forSegment:(NSInteger)index];
+    }
+    CGFloat totalWidth = segmentWidth * (CGFloat)contexts.count;
+    CGFloat x = floor((CLBPanelWidth - totalWidth) / 2.0);
+    _providerControl.frame = NSMakeRect(x, NSMinY(_providerControl.frame), totalWidth, 23.0);
+    _providerControl.selectedSegment = selected;
+    _providerControl.accessibilityLabel = @"额度来源";
+}
+
 - (void)selectPanelProvider:(NSSegmentedControl *)sender {
-    CLBProviderID providerID = [self.providerRegistry contextAtIndex:sender.selectedSegment].provider.providerID;
+    NSArray<CLBProviderContext *> *contexts = [self visiblePanelProviderContexts];
+    NSInteger index = sender.selectedSegment;
+    if (index < 0 || index >= (NSInteger)contexts.count) return;
+    CLBProviderID providerID = contexts[(NSUInteger)index].provider.providerID;
     if (!providerID) return;
     [self switchToProviderID:providerID];
     [_helpPopover close];
@@ -942,7 +997,7 @@
         _helpCloseButton = [NSButton buttonWithTitle:@"×" target:self action:@selector(closeBalanceHelp:)];
         _helpCloseButton.frame = NSMakeRect(240, 46, 18, 18);
         _helpCloseButton.bordered = NO;
-        _helpCloseButton.toolTip = @"关闭解释";
+        _helpCloseButton.toolTip = @"关闭";
         [content addSubview:_helpCloseButton];
         controller.view = content;
         controller.preferredContentSize = NSMakeSize(266, 70);
@@ -980,6 +1035,12 @@
 }
 
 - (void)showPanel {
+    BOOL switchedProvider = [self switchAwayFromHiddenPanelProvider];
+    [self syncProviderControl];
+    if (switchedProvider) {
+        if (_hasCachedQuota) [self updateStatus];
+        else [self showUnavailableStatus];
+    }
     [self fitPrimaryMetricText];
     NSStatusBarButton *button = _statusItem.button;
     NSRect buttonRect = [button convertRect:button.bounds toView:nil];

@@ -427,7 +427,7 @@ static NSRect CLBTakeSettingsRow(NSRect *cursor, CGFloat x, CGFloat width, CGFlo
     _popoverLayoutControl.target = self;
     _popoverLayoutControl.action = @selector(selectDualLayout:);
     _popoverLayoutControl.accessibilityLabel = @"多模型布局";
-    _popoverLayoutControl.toolTip = @"单模型时不可用";
+    _popoverLayoutControl.toolTip = @"开启多个模型后可切换";
     _popoverLayoutControl.accessibilityIdentifier = @"Huazhou.settings.layout";
     [content addSubview:_popoverLayoutControl];
     cursor.origin.y -= 6.0;
@@ -776,10 +776,15 @@ static NSRect CLBTakeSettingsRow(NSRect *cursor, CGFloat x, CGFloat width, CGFlo
         _statusTextProvider = CLBNextVisibleProvider(_visibleProviderMask, 0);
     }
     [self.preferences setInteger:_statusProviderMode forKey:CLBStatusProviderModeDefaultsKey];
+    [self switchAwayFromHiddenPanelProvider];
+    [self syncProviderControl];
     [self updateProviderMenu];
     if (_statusProviderMode == CLBStatusProviderClaude) {
-        _providerControl.selectedSegment = 2;
-        [self selectPanelProvider:_providerControl];
+        NSInteger claudeSegment = [self panelSegmentForProviderID:CLBProviderIDClaude];
+        if (_providerControl && claudeSegment != NSNotFound) {
+            _providerControl.selectedSegment = claudeSegment;
+            [self selectPanelProvider:_providerControl];
+        }
         [self updateProviderStatus];
         return;
     }
