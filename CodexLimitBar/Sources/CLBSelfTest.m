@@ -77,10 +77,26 @@ static BOOL CLBStatusHasClaudeTint(CLBBatteryStatusView *view) {
 
 @implementation CLBWebMenuDelegate (SelfTest)
 - (BOOL)runWorkdayUITest {
+    NSMenuItem *dailyModeSender = [NSMenuItem new];
+    dailyModeSender.tag = CLBStatusQuotaModeDaily;
+    NSMenuItem *fiveHourModeSender = [NSMenuItem new];
+    fiveHourModeSender.tag = CLBStatusQuotaModeFiveHour;
     NSString *suite = [NSString stringWithFormat:@"io.github.Houxu-CHEN.Huazhou.ui-selftest.%d",
                        NSProcessInfo.processInfo.processIdentifier];
     NSUserDefaults *testDefaults = [[NSUserDefaults alloc] initWithSuiteName:suite];
     [testDefaults removePersistentDomainForName:suite];
+    [testDefaults setInteger:CLBLanguageModeSystem forKey:CLBLanguageModeDefaultsKey];
+    BOOL systemLanguageModePassed = CLBCurrentLanguageMode(testDefaults) == CLBLanguageModeSystem;
+    [testDefaults setInteger:CLBLanguageModeChinese forKey:CLBLanguageModeDefaultsKey];
+    BOOL chineseLanguageModePassed = CLBCurrentLanguageMode(testDefaults) == CLBLanguageModeChinese
+        && !CLBIsEnglish(testDefaults);
+    [testDefaults setInteger:CLBLanguageModeEnglish forKey:CLBLanguageModeDefaultsKey];
+    BOOL englishLanguageModePassed = CLBCurrentLanguageMode(testDefaults) == CLBLanguageModeEnglish
+        && CLBIsEnglish(testDefaults);
+    [testDefaults setInteger:CLBLanguageModeChinese forKey:CLBLanguageModeDefaultsKey];
+    BOOL languageModesPassed = systemLanguageModePassed && chineseLanguageModePassed && englishLanguageModePassed;
+    fprintf(languageModesPassed ? stdout : stderr, "language mode self-test: %s\n",
+        languageModesPassed ? "PASS" : "FAIL");
     CLBProviderRegistry *registry = [CLBProviderRegistry new];
     [registry registerProvider:[CLBCodexQuotaProvider new] defaults:testDefaults];
     [registry registerProvider:[CLBGeminiQuotaProvider new] defaults:testDefaults];
@@ -101,6 +117,8 @@ static BOOL CLBStatusHasClaudeTint(CLBBatteryStatusView *view) {
     providersPassed = providersPassed && [geminiContext.defaults objectForKey:@"provider-isolation-test"] == nil
         && [codexContext.defaults integerForKey:@"provider-isolation-test"] == 17;
     _preferences = testDefaults;
+    _statusWindowsMask = CLBStatusWindowsDay | CLBStatusWindowsFiveHour;
+    [testDefaults setInteger:(NSInteger)_statusWindowsMask forKey:CLBStatusWindowsMaskDefaultsKey];
     _visibleProviderMask = CLBVisibleProviderCodex;
     _statusTextProvider = CLBVisibleProviderCodex;
     _dualLayoutMode = CLBStatusProviderSplitRing;
@@ -547,27 +565,61 @@ static BOOL CLBStatusHasClaudeTint(CLBBatteryStatusView *view) {
     _cachedFiveHourRemainingPercent = 89.0;
     _cachedFiveHourResetAt = now + 5.0 * 3600.0;
     [self updateStatus];
-    BOOL statusQuotaModePassed = _dailyStatusItem.state == NSControlStateValueOn
-        && _fiveHourStatusItem.state == NSControlStateValueOff;
-    [self selectStatusQuota:_fiveHourStatusItem];
+    NSMenuItem *windowSender = [NSMenuItem new];
+    windowSender.tag = (NSInteger)CLBStatusWindowsFiveHour;
+    [self toggleStatusWindow:windowSender];
+    BOOL statusQuotaModePassed = _statusWindowsMask == CLBStatusWindowsDay
+        && _statusContent.statusWindowsMask == CLBStatusWindowsDay
+        && _statusContent.requiredWidth > 0;
+    windowSender.tag = (NSInteger)CLBStatusWindowsDay;
+    [self toggleStatusWindow:windowSender];
     statusQuotaModePassed = statusQuotaModePassed
-        && _statusQuotaMode == CLBStatusQuotaModeFiveHour
-        && _statusContent.quotaMode == CLBStatusQuotaModeFiveHour
-        && _statusContent.hasFiveHourQuota
-        && _statusContent.fiveHourRemainingPercent == 89.0
-        && [_periodValue.stringValue isEqual:[NSString stringWithFormat:@"第%ld段", (long)_cachedCurrentPeriod]]
-        && [_fiveHourValue.stringValue isEqual:@"89%"]
-        && [_fiveHourCountdownValue.stringValue containsString:@"倒计时"]
-        && [testDefaults integerForKey:CLBStatusQuotaModeDefaultsKey]
-            == CLBStatusQuotaModeFiveHour
-        && _fiveHourStatusItem.state == NSControlStateValueOn;
-    [self selectStatusQuota:_dailyStatusItem];
+        && _statusWindowsMask == CLBStatusWindowsDay;
+    windowSender.tag = (NSInteger)CLBStatusWindowsWeek;
+    [self toggleStatusWindow:windowSender];
+    statusQuotaModePassed = statusQuotaModePassed && _statusWindowsMask == 5;
+    windowSender.tag = (NSInteger)CLBStatusWindowsDay;
+    [self toggleStatusWindow:windowSender];
+    statusQuotaModePassed = statusQuotaModePassed && _statusWindowsMask == CLBStatusWindowsWeek;
+    windowSender.tag = (NSInteger)CLBStatusWindowsFiveHour;
+    [self toggleStatusWindow:windowSender];
+    statusQuotaModePassed = statusQuotaModePassed && _statusWindowsMask == 6;
+    windowSender.tag = (NSInteger)CLBStatusWindowsWeek;
+    [self toggleStatusWindow:windowSender];
+    statusQuotaModePassed = statusQuotaModePassed && _statusWindowsMask == CLBStatusWindowsFiveHour;
+    windowSender.tag = (NSInteger)CLBStatusWindowsDay;
+    [self toggleStatusWindow:windowSender];
+    statusQuotaModePassed = statusQuotaModePassed && _statusWindowsMask == 3;
+    CLBStatusDisplayMode savedDisplayMode = _statusContent.displayMode;
+    BOOL everyWindowSetRendered = YES;
+    for (NSInteger display = CLBStatusDisplayModeBattery; display <= CLBStatusDisplayModeRing; display++) {
+        _statusContent.displayMode = (CLBStatusDisplayMode)display;
+        for (NSUInteger windows = 1; windows <= 7; windows++) {
+            _statusContent.statusWindowsMask = windows;
+            CGFloat width = _statusContent.requiredWidth;
+            _statusContent.frame = NSMakeRect(0.0, 0.0, width, 24.0);
+            NSBitmapImageRep *representation = [_statusContent bitmapImageRepForCachingDisplayInRect:_statusContent.bounds];
+            everyWindowSetRendered = everyWindowSetRendered && width > 0.0 && representation != nil;
+            if (representation) [_statusContent cacheDisplayInRect:_statusContent.bounds toBitmapImageRep:representation];
+        }
+    }
+    _statusContent.displayMode = savedDisplayMode;
+    _statusContent.statusWindowsMask = _statusWindowsMask;
+    _statusItem.length = _statusContent.requiredWidth;
+    statusQuotaModePassed = statusQuotaModePassed && everyWindowSetRendered;
+    windowSender.tag = (NSInteger)CLBStatusWindowsWeek;
+    [self toggleStatusWindow:windowSender];
     statusQuotaModePassed = statusQuotaModePassed
-        && _statusQuotaMode == CLBStatusQuotaModeDaily
-        && _statusContent.quotaMode == CLBStatusQuotaModeDaily
-        && [testDefaults integerForKey:CLBStatusQuotaModeDefaultsKey]
-            == CLBStatusQuotaModeDaily
-        && _dailyStatusItem.state == NSControlStateValueOn;
+        && _statusWindowsMask == 7 && _statusContent.statusWindowsMask == 7
+        && _statusContent.requiredWidth > 0;
+    windowSender.tag = (NSInteger)CLBStatusWindowsDay;
+    [self toggleStatusWindow:windowSender];
+    windowSender.tag = (NSInteger)CLBStatusWindowsWeek;
+    [self toggleStatusWindow:windowSender];
+    statusQuotaModePassed = statusQuotaModePassed && _statusWindowsMask == 2;
+    windowSender.tag = (NSInteger)CLBStatusWindowsDay;
+    [self toggleStatusWindow:windowSender];
+    statusQuotaModePassed = statusQuotaModePassed && _statusWindowsMask == 3;
     CLBQuotaPlan statusPlanBeforeDisplay = _statusContent.plan;
     BOOL statusDisplayModePassed = _batteryDisplayItem.state == NSControlStateValueOn
         && _ringDisplayItem.state == NSControlStateValueOff
@@ -769,12 +821,12 @@ static BOOL CLBStatusHasClaudeTint(CLBBatteryStatusView *view) {
         && _showGeminiItem.state == NSControlStateValueOn
         && _statusContent.plan.remaining == 51.0
         && [testDefaults integerForKey:CLBStatusProviderModeDefaultsKey] == CLBStatusProviderGemini;
-    [self selectGeminiStatusQuota:_geminiFiveHourStatusItem];
+    [self selectGeminiStatusQuota:fiveHourModeSender];
     providerPassed = providerPassed && _geminiStatusQuotaMode == CLBStatusQuotaModeFiveHour
         && _statusQuotaMode == CLBStatusQuotaModeDaily
         && _statusContent.quotaMode == CLBStatusQuotaModeFiveHour
         && [testDefaults integerForKey:CLBGeminiStatusQuotaModeDefaultsKey] == CLBStatusQuotaModeFiveHour;
-    [self selectGeminiStatusQuota:_geminiDailyStatusItem];
+    [self selectGeminiStatusQuota:dailyModeSender];
     [self toggleVisibleProvider:_showCodexItem];
     [self toggleVisibleProvider:_showGeminiItem];
     providerPassed = providerPassed && _statusContent.plan.remaining == 21.0
@@ -914,9 +966,9 @@ static BOOL CLBStatusHasClaudeTint(CLBBatteryStatusView *view) {
     _visibleProviderMask = CLBAllVisibleProviders;
     [testDefaults setInteger:_visibleProviderMask forKey:CLBVisibleProvidersMaskDefaultsKey];
     [self applyVisibleProviderSelection];
-    [self selectStatusQuota:_fiveHourStatusItem];
-    [self selectGeminiStatusQuota:_geminiFiveHourStatusItem];
-    [self selectClaudeStatusQuota:_claudeFiveHourStatusItem];
+    [self selectStatusQuota:fiveHourModeSender];
+    [self selectGeminiStatusQuota:fiveHourModeSender];
+    [self selectClaudeStatusQuota:fiveHourModeSender];
     BOOL threeSlotPassed = _statusContent.visibleProviderMask == CLBAllVisibleProviders
         && CLBLoadVisibleProvidersMask(testDefaults) == CLBAllVisibleProviders
         && _statusContent.providerMode == CLBStatusProviderSplitRing
@@ -986,9 +1038,9 @@ static BOOL CLBStatusHasClaudeTint(CLBBatteryStatusView *view) {
         && _statusContent.providerMode == CLBStatusProviderClaude && !_showClaudeItem.enabled
         && !_dualSplitItem.enabled && !_dualRotateItem.enabled;
     [self toggleThirdParty:nil];
-    [self selectClaudeStatusQuota:_claudeDailyStatusItem];
-    [self selectGeminiStatusQuota:_geminiDailyStatusItem];
-    [self selectStatusQuota:_dailyStatusItem];
+    [self selectClaudeStatusQuota:dailyModeSender];
+    [self selectGeminiStatusQuota:dailyModeSender];
+    [self selectStatusQuota:dailyModeSender];
     fprintf(threeSlotPassed ? stdout : stderr, "three-slot status self-test: %s\n", threeSlotPassed ? "PASS" : "FAIL");
     if (!threeSlotPassed) fprintf(stderr, "three-slot detail mode=%ld mask=%lu claude=%.0f/%.0f text=%s/%s tooltip=%s\n",
         (long)_statusContent.providerMode, (unsigned long)_statusContent.visibleProviderMask,
@@ -1015,7 +1067,7 @@ static BOOL CLBStatusHasClaudeTint(CLBBatteryStatusView *view) {
         && [[_providerControl labelForSegment:claudeControlSegment] isEqual:@"Claude"]
         && [_weeklyValue.stringValue isEqual:@"70%"]
         && _thirdPartyQuotaValue.hidden;
-    [self selectClaudeStatusQuota:_claudeFiveHourStatusItem];
+    [self selectClaudeStatusQuota:fiveHourModeSender];
     CGFloat claudeBatteryWidth = _statusContent.requiredWidth;
     BOOL claudeBatteryPassed = _statusContent.quotaMode == CLBStatusQuotaModeFiveHour
         && [[_statusContent percentStringForValue:5] isEqual:@"5%"]
@@ -1060,7 +1112,7 @@ static BOOL CLBStatusHasClaudeTint(CLBBatteryStatusView *view) {
 
     [self syncSettingsPopover];
     NSView *settingsContentView = _settingsPopover.contentViewController.view;
-    NSArray<NSString *> *settingsSectionTitles = @[@"显示模型", @"额度口径", @"外观与配色"];
+    NSArray<NSString *> *settingsSectionTitles = @[@"显示模型", @"状态栏窗口", @"外观与配色"];
     NSInteger settingsSectionCount = 0;
     NSInteger settingsSeparatorCount = 0;
     BOOL settingsGeometryPassed = settingsContentView != nil;
@@ -1103,16 +1155,16 @@ static BOOL CLBStatusHasClaudeTint(CLBBatteryStatusView *view) {
         && _settingsPopover.behavior == NSPopoverBehaviorTransient
         && _settingsPopover.delegate == (id)self
         && settingsContentView != nil
-        && NSEqualSizes(settingsContentView.frame.size, NSMakeSize(256.0, 448.0))
+        && NSEqualSizes(settingsContentView.frame.size, NSMakeSize(256.0, 434.0))
         && settingsSectionCount == 3
-        && settingsSeparatorCount == 2
+        && settingsSeparatorCount == 3
         && settingsGeometryPassed
         && _popoverCodexCheckbox != nil && _popoverGeminiCheckbox != nil
         && _popoverClaudeCheckbox != nil && _popoverTrackThirdPartyCheckbox != nil
         && _popoverLayoutControl != nil && _popoverRotateIntervalPopUp != nil
-        && _popoverCodexQuotaControl != nil && _popoverGeminiQuotaControl != nil
-        && _popoverClaudeQuotaControl != nil
+        && _popoverStatusWindowCheckboxes.count == 3
         && _popoverStyleControl != nil && _popoverColorModeControl != nil
+        && _popoverLanguageControl != nil
         && _popoverCodexColorButtons.count == 8
         && _popoverGeminiColorButtons.count == 8
         && _popoverClaudeColorButtons.count == 8;
@@ -1124,9 +1176,10 @@ static BOOL CLBStatusHasClaudeTint(CLBBatteryStatusView *view) {
         && !_popoverLayoutControl.enabled
         && _popoverLayoutControl.selectedSegment == 0
         && _popoverRotateIntervalPopUp.selectedItem.tag == 5
-        && _popoverCodexQuotaControl.selectedSegment == 0
-        && _popoverGeminiQuotaControl.selectedSegment == 0
-        && _popoverClaudeQuotaControl.selectedSegment == 1
+        && _statusWindowsMask == (CLBStatusWindowsDay | CLBStatusWindowsFiveHour)
+        && _popoverStatusWindowCheckboxes[0].state == NSControlStateValueOn
+        && _popoverStatusWindowCheckboxes[1].state == NSControlStateValueOn
+        && _popoverStatusWindowCheckboxes[2].state == NSControlStateValueOff
         && _popoverStyleControl.selectedSegment == 1
         && _popoverColorModeControl.selectedSegment == 0
         && _popoverTrackThirdPartyCheckbox.state == NSControlStateValueOn
@@ -1134,15 +1187,13 @@ static BOOL CLBStatusHasClaudeTint(CLBBatteryStatusView *view) {
         && selectedDotTag(_popoverGeminiColorButtons) == [self agentColorForProvider:1]
         && selectedDotTag(_popoverClaudeColorButtons) == [self agentColorForProvider:2];
     if (!settingsPopoverStatePassed) fprintf(stderr,
-        "popover state boxes=%ld/%ld/%ld enabled=%d/%d/%d layout=%d/%ld interval=%ld quotas=%ld/%ld/%ld style=%ld colorMode=%ld track=%ld dots=%ld/%ld/%ld saved=%ld\n",
+        "popover state boxes=%ld/%ld/%ld enabled=%d/%d/%d layout=%d/%ld interval=%ld windows=%lu style=%ld colorMode=%ld track=%ld dots=%ld/%ld/%ld saved=%ld\n",
         (long)_popoverCodexCheckbox.state, (long)_popoverGeminiCheckbox.state,
         (long)_popoverClaudeCheckbox.state, _popoverCodexCheckbox.enabled,
         _popoverGeminiCheckbox.enabled, _popoverClaudeCheckbox.enabled,
         _popoverLayoutControl.enabled, (long)_popoverLayoutControl.selectedSegment,
         (long)_popoverRotateIntervalPopUp.selectedItem.tag,
-        (long)_popoverCodexQuotaControl.selectedSegment,
-        (long)_popoverGeminiQuotaControl.selectedSegment,
-        (long)_popoverClaudeQuotaControl.selectedSegment,
+        (unsigned long)_statusWindowsMask,
         (long)_popoverStyleControl.selectedSegment,
         (long)_popoverColorModeControl.selectedSegment,
         (long)_popoverTrackThirdPartyCheckbox.state,
@@ -1367,6 +1418,7 @@ static BOOL CLBStatusHasClaudeTint(CLBBatteryStatusView *view) {
             (rotateIntervalPassed && rotateSettingsPassed) ? "PASS" : "FAIL");
     fflush(stdout);
     BOOL passed = providersPassed && buttonGeometry && activeUI && fiveHourHeroPassed
+        && languageModesPassed
         && fiveHourEmptyPassed && primaryGeometryPassed && cycleGeometryPassed
         && previewPassed && previewColorsPassed
         && refreshButtonPassed && refreshSuccessPassed && refreshFailurePassed
@@ -1800,8 +1852,11 @@ int CLBRenderRefactorShots(NSString *outputDir) {
     NSString *suite = [NSString stringWithFormat:@"huazhou.refactor-shots.%d", NSProcessInfo.processInfo.processIdentifier];
     NSUserDefaults *defaults = [[NSUserDefaults alloc] initWithSuiteName:suite];
     [defaults removePersistentDomainForName:suite];
+    [defaults setInteger:(NSInteger)(CLBStatusWindowsDay | CLBStatusWindowsFiveHour)
+                  forKey:CLBStatusWindowsMaskDefaultsKey];
     CLBWebMenuDelegate *delegate = [CLBWebMenuDelegate new];
     delegate->_preferences = defaults;
+    delegate->_statusWindowsMask = CLBStatusWindowsMask(defaults);
     delegate->_statusContent = [[CLBBatteryStatusView alloc] initWithFrame:NSMakeRect(0, 0, 200, 24)];
     delegate->_segmentCount = 7;
     delegate->_reservePreference = 30;
@@ -1849,6 +1904,38 @@ int CLBRenderRefactorShots(NSString *outputDir) {
     delegate->_workdayDraftMask = delegate->_allocationDraft.workdayMask;
     [delegate updatePlanControls];
     ok = CLBWriteRetinaShotPNG(delegate->_panel.contentView, [outputDir stringByAppendingPathComponent:@"panel-planning.png"]) && ok;
+    [defaults setInteger:CLBLanguageModeEnglish forKey:CLBLanguageModeDefaultsKey];
+    [delegate syncSettingsPopover];
+    NSMenuItem *englishMode = [NSMenuItem new];
+    englishMode.tag = CLBLanguageModeEnglish;
+    [delegate selectLanguageMode:englishMode];
+    [delegate updatePlanControls];
+    BOOL englishPanelPassed = [delegate->_weeklyTitle.stringValue isEqual:@"Weekly"]
+        && [delegate->_fiveHourTitle.stringValue isEqual:@"5h Left"]
+        && [delegate->_allocationTitle.stringValue isEqual:@"Daily Cap"]
+        && [delegate->_calendarTitle.stringValue isEqual:@"Daily"]
+        && [delegate->_clearWorkdaysButton.title isEqual:@"Clear"]
+        && [delegate->_midLevelWorkdaysButton.title isEqual:@"Med"]
+        && [delegate->_reuseWorkdaysButton.title isEqual:@"Copy ▾"]
+        && [delegate->_cancelPlanningButton.title isEqual:@"Cancel"]
+        && [delegate->_confirmPlanningButton.title isEqual:@"Apply"]
+        && [delegate->_chartLegend.stringValue containsString:@"Day"]
+        && [delegate->_chartLegend.stringValue containsString:@"Sum"]
+        && NSWidth(delegate->_chartLegend.frame) >= 120.0
+        && [delegate->_clockDirectionControl labelForSegment:0] != nil;
+    englishPanelPassed = englishPanelPassed
+        && [[delegate->_clockDirectionControl labelForSegment:0] isEqual:@"Remaining"]
+        && [[delegate->_clockDirectionControl labelForSegment:1] isEqual:@"Elapsed"]
+        && delegate->_popoverStatusWindowCheckboxes[0].state == NSControlStateValueOn
+        && delegate->_popoverStatusWindowCheckboxes[1].state == NSControlStateValueOn;
+    if (!englishPanelPassed) fprintf(stderr, "English panel coverage: FAIL\n");
+    ok = englishPanelPassed && ok;
+    ok = CLBWriteRetinaShotPNG(delegate->_panel.contentView,
+        [outputDir stringByAppendingPathComponent:@"panel-planning-en.png"]) && ok;
+    ok = CLBWriteRetinaShotPNG(delegate->_settingsPopover.contentViewController.view,
+        [outputDir stringByAppendingPathComponent:@"settings-popover-en.png"]) && ok;
+    [defaults setInteger:CLBLanguageModeChinese forKey:CLBLanguageModeDefaultsKey];
+    [delegate updatePlanControls];
     delegate->_geminiThirdPartySnapshot = CLBThirdPartyFixture();
     [delegate toggleThirdParty:nil];
     [delegate updateStatusAtNow:now];

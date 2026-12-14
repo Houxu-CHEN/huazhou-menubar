@@ -1,4 +1,5 @@
 #import "CLBPlanningModel.h"
+#import "CLBLocalization.h"
 #include <math.h>
 
 NSString *const CLBChartModeDefaultsKey = @"HuazhouChartModeV1";
@@ -18,6 +19,13 @@ NSString *const CLBStatusPreferredPositionKey = @"NSStatusItem Preferred Positio
 NSString *const CLBStatusDailyLabel = @"日";
 NSString *const CLBStatusFiveHourLabel = @"5h";
 NSString *const CLBStatusQuotaModeDefaultsKey = @"HuazhouStatusQuotaModeV1";
+NSString *const CLBStatusWindowsMaskDefaultsKey = @"HuazhouStatusWindowsMaskV1";
+NSUInteger CLBStatusWindowsMask(NSUserDefaults *defaults) {
+    NSUInteger mask = [defaults objectForKey:CLBStatusWindowsMaskDefaultsKey]
+        ? (NSUInteger)[defaults integerForKey:CLBStatusWindowsMaskDefaultsKey] : 3;
+    mask &= 7;
+    return mask ? mask : 1;
+}
 NSString *const CLBGeminiStatusQuotaModeDefaultsKey = @"HuazhouGeminiStatusQuotaModeV1";
 NSString *const CLBStatusDisplayModeDefaultsKey = @"HuazhouStatusDisplayModeV1";
 NSString *const CLBStatusProviderModeDefaultsKey = @"HuazhouStatusProviderModeV1";
@@ -754,6 +762,34 @@ NSString *CLBBalanceHelpText(CLBQuotaPlan plan) {
         CLBDisplayNumber(overage - plan.allocation.reserve),
         allocationName,
         CLBDisplayNumber(plan.allocation.dayQuotas[plan.currentPeriod - 1]),
+        CLBSignedDisplayNumber(plan.signedDailyPercent)];
+}
+
+NSString *CLBBalanceHelpTextLocalized(CLBQuotaPlan plan, BOOL english) {
+    if (!english || !isfinite(plan.signedDailyPercent)) return CLBBalanceHelpText(plan);
+    BOOL abnormal = plan.signedDailyPercent < 0.0 || plan.signedDailyPercent > 100.0
+        || plan.amountAvailableToday < 0.0 || plan.amountAvailableToday > 100.0;
+    if (!abnormal) return nil;
+    NSString *periodName = plan.allocation.segmentCount == 7 ? @"today" : @"this period";
+    NSString *capName = plan.allocation.segmentCount == 7 ? @"Daily Cap" : @"Period Cap";
+    if (plan.signedDailyPercent > 100.0 || plan.amountAvailableToday > 100.0) {
+        return [NSString stringWithFormat:
+            @"Unused quota from earlier days carries forward to %@. %@%% of weekly quota is available, equal to %@%% of your %@.",
+            periodName, CLBDisplayNumber(plan.amountAvailableToday),
+            CLBDisplayNumber(plan.signedDailyPercent), capName];
+    }
+    double overage = -plan.amountAvailableToday;
+    if (overage <= plan.allocation.reserve + 0.001) {
+        return [NSString stringWithFormat:
+            @"Usage is %@%% of weekly quota above plan. %@%% of the reserve is now in use; against your %@ of %@%%, that leaves %@%%.",
+            CLBDisplayNumber(overage), CLBDisplayNumber(MIN(overage, plan.allocation.reserve)),
+            capName, CLBDisplayNumber(plan.allocation.dayQuotas[plan.currentPeriod - 1]),
+            CLBSignedDisplayNumber(plan.signedDailyPercent)];
+    }
+    return [NSString stringWithFormat:
+        @"The %@%% reserve is exhausted, with another %@%% of weekly quota over plan. Your %@ is %@%%, leaving %@%%.",
+        CLBDisplayNumber(plan.allocation.reserve), CLBDisplayNumber(overage - plan.allocation.reserve),
+        capName, CLBDisplayNumber(plan.allocation.dayQuotas[plan.currentPeriod - 1]),
         CLBSignedDisplayNumber(plan.signedDailyPercent)];
 }
 

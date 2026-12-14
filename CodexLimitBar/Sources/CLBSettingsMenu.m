@@ -1,11 +1,114 @@
 #import "CLBSettingsMenu.h"
 #import "CLBWebMenuDelegateInternal.h"
+#import "CLBLocalization.h"
 
 static const CGFloat CLBSettingsPopoverWidth = 256.0;
-static const CGFloat CLBSettingsPopoverHeight = 448.0;
+static const CGFloat CLBSettingsPopoverHeight = 434.0;
 static const CGFloat CLBSettingsPopoverPadding = 12.0;
 static const CGFloat CLBSettingsPopoverContentWidth = CLBSettingsPopoverWidth - 2.0 * CLBSettingsPopoverPadding;
 static const CGFloat CLBSettingsPopoverRight = CLBSettingsPopoverWidth - CLBSettingsPopoverPadding;
+
+static NSDictionary<NSString *, NSString *> *CLBSettingsEnglishStrings(void) {
+    return @{@"立即刷新": @"Refresh Now", @"显示模型": @"Models", @"显示 Codex": @"Show Codex",
+        @"显示 Gemini": @"Show Gemini", @"显示 Claude": @"Show Claude", @"追踪 Gemini 中的第三方 Claude": @"Track third-party Claude in Gemini",
+        @"多模型：同屏": @"Multiple models: Split", @"额度口径": @"Status Windows", @"日额度": @"Daily",
+        @"设置": @"Settings", @"退出划粥": @"Quit Huazhou", @"多模型": @"Layout",
+        @"同屏": @"Split", @"定时轮转": @"Rotate", @"轮换间隔": @"Rotation",
+        @"外观与配色": @"Appearance", @"样式": @"Style", @"电池": @"Battery", @"环形": @"Ring",
+        @"色彩": @"Color", @"彩色": @"Color", @"纯白": @"Mono", @"显示": @"Show",
+        @"Codex 显示": @"Codex", @"Gemini 显示": @"Gemini", @"Claude 显示（含第三方）": @"Claude (including third-party)",
+        @"Claude (3P)": @"3P Claude", @"青绿": @"Teal", @"翠绿": @"Green", @"天蓝": @"Sky Blue",
+        @"靛蓝": @"Indigo", @"紫色": @"Purple", @"橙色": @"Orange", @"粉红": @"Pink", @"跟随系统": @"System",
+        @"开启多个模型后可切换": @"Available when multiple models are enabled", @"秒": @"sec",
+        @"5h 额度": @"5h quota", @"电池样式": @"Battery style", @"环形样式": @"Ring style",
+        @"本周剩余": @"Weekly", @"5h 剩余": @"5h Left", @"今日剩余": @"Today",
+        @"当前段剩余": @"Period", @"今日设定额度": @"Daily Cap", @"当前段设定额度": @"Period Cap",
+        @"每日用量": @"Daily", @"清零": @"Clear", @"中额度": @"Med", @"复用 ▾": @"Copy ▾",
+        @"保留额度": @"Reserve", @"取消": @"Cancel", @"确定": @"Apply", @"撤销再次规划": @"Undo",
+        @"退出": @"Quit", @"保留 %.0f%%": @"Reserve %.0f%%", @"每日池 %.0f%%": @"Daily Pool %.0f%%",
+        @"状态栏窗口": @"Status Windows", @"日": @"Day", @"周": @"Week",
+        @"深色": @"dark",
+        @"色调": @"tone", @"已选中": @"selected", @"周期": @"Cycle", @"第": @"Day ",
+        @"每天": @"daily", @"当前段": @"current period", @"工作日": @"workday",
+        @"保留区": @"reserve", @"危险超出": @"over plan", @"官方当前段": @"official current period",
+        @"今天": @"today", @"额度": @"quota", @"剩余": @"left", @"设定": @"cap",
+        @"档位": @"level", @"百分比": @"percent", @"刷新": @"refresh",
+        @"显示第三方 Claude": @"Show third-party Claude", @"每": @"every ",
+        @"复制": @"Copy", @"天": @"days", @"暂无可复用设置": @"No settings to copy",
+        @"解释今日剩余异常": @"Explain an unusual daily balance",
+        @"解释当前段剩余异常": @"Explain an unusual period balance",
+        @"将每日用量草稿全部清零": @"Clear all daily quota values",
+        @"将每日用量草稿一键设为中档": @"Set all daily quotas to medium",
+        @"语言 / Language": @"Language", @"跟随系统 / System": @"System",
+        @"倒计时": @"Remaining", @"正计时": @"Elapsed", @"倒计时 — · —": @"Remaining — · —",
+        @"刷新额度和周期": @"Refresh quota data", @"清空本周每日配额": @"Clear daily quotas for this week",
+        @"将本周 7 天一键设为中档": @"Set all seven days to medium",
+        @"复用其他模型的每日配额设置": @"Copy daily quotas from another model",
+        @"切换 5 小时倒计时 / 已用时长": @"Switch between time remaining and time elapsed",
+        @"关闭": @"Close", @"正在刷新额度和周期": @"Refreshing quota data",
+        @"刷新完成": @"Refresh complete", @"刷新失败，额度数据暂不可用": @"Refresh failed; quota data is unavailable",
+        @"纯白模式": @"Monochrome mode", @"彩色模式": @"Color mode"};
+}
+
+static NSString *CLBSettingsTranslatedText(NSString *text, BOOL english) {
+    NSDictionary<NSString *, NSString *> *translations = CLBSettingsEnglishStrings();
+    if (english && [text hasSuffix:@" 秒"])
+        return [text stringByReplacingOccurrencesOfString:@" 秒" withString:@" sec"];
+    if (!english && [text hasSuffix:@" sec"])
+        return [text stringByReplacingOccurrencesOfString:@" sec" withString:@" 秒"];
+    if (english) {
+        NSString *exact = translations[text];
+        if (exact) return exact;
+        NSMutableString *result = [text mutableCopy];
+        NSArray<NSString *> *sources = [translations.allKeys sortedArrayUsingComparator:
+            ^NSComparisonResult(NSString *left, NSString *right) {
+                return left.length > right.length ? NSOrderedAscending
+                    : left.length < right.length ? NSOrderedDescending : [left compare:right];
+            }];
+        for (NSString *source in sources) {
+            NSString *translated = translations[source];
+            if ([result containsString:source] && ![source containsString:@"%"])
+                [result replaceOccurrencesOfString:source withString:translated
+                                           options:0 range:NSMakeRange(0, result.length)];
+        }
+        return result;
+    }
+    for (NSString *source in translations) if ([translations[source] isEqualToString:text]) return source;
+    return text;
+}
+
+static void CLBTranslateMenu(NSMenu *menu, BOOL english) {
+    for (NSMenuItem *item in menu.itemArray) {
+        item.title = CLBSettingsTranslatedText(item.title, english);
+        item.toolTip = CLBSettingsTranslatedText(item.toolTip, english);
+        if (item.submenu) CLBTranslateMenu(item.submenu, english);
+    }
+}
+
+static void CLBTranslateSettingsView(NSView *view, BOOL english) {
+    for (NSView *child in view.subviews) {
+        if ([child isKindOfClass:NSPopUpButton.class]) {
+            CLBTranslateMenu(((NSPopUpButton *)child).menu, english);
+        }
+        if ([child isKindOfClass:NSTextField.class]) {
+            NSTextField *field = (NSTextField *)child;
+            field.stringValue = CLBSettingsTranslatedText(field.stringValue, english);
+            field.toolTip = CLBSettingsTranslatedText(field.toolTip, english);
+        } else if ([child isKindOfClass:NSButton.class]) {
+            NSButton *button = (NSButton *)child;
+            if (button.imagePosition != NSImageOnly && button.title.length > 0) {
+                button.title = CLBSettingsTranslatedText(button.title, english);
+            }
+            button.toolTip = CLBSettingsTranslatedText(button.toolTip, english);
+            button.accessibilityLabel = CLBSettingsTranslatedText(button.accessibilityLabel, english);
+        } else if ([child isKindOfClass:NSSegmentedControl.class]) {
+            NSSegmentedControl *control = (NSSegmentedControl *)child;
+            for (NSInteger i = 0; i < control.segmentCount; i++)
+                [control setLabel:CLBSettingsTranslatedText([control labelForSegment:i], english) forSegment:i];
+        }
+        CLBTranslateSettingsView(child, english);
+    }
+}
 
 NSColor *CLBAgentColor(NSInteger index) {
     NSColor *base;
@@ -125,6 +228,43 @@ static NSRect CLBTakeSettingsRow(NSRect *cursor, CGFloat x, CGFloat width, CGFlo
 }
 @end
 
+@interface CLBStatusWindowCheckbox : NSButton
+@property(nonatomic, copy) NSString *checkboxTitle;
+@end
+
+@implementation CLBStatusWindowCheckbox
+- (void)drawRect:(NSRect)dirtyRect {
+    (void)dirtyRect;
+    NSRect box = NSMakeRect(0.0, floor((NSHeight(self.bounds) - 13.0) / 2.0), 13.0, 13.0);
+    NSBezierPath *outline = [NSBezierPath bezierPathWithRoundedRect:box xRadius:3.0 yRadius:3.0];
+    if (self.state == NSControlStateValueOn) {
+        [NSColor.controlAccentColor setFill];
+        [outline fill];
+        NSBezierPath *tick = [NSBezierPath bezierPath];
+        [tick moveToPoint:NSMakePoint(3.0, NSMinY(box) + 6.2)];
+        [tick lineToPoint:NSMakePoint(5.5, NSMinY(box) + 3.7)];
+        [tick lineToPoint:NSMakePoint(10.2, NSMinY(box) + 9.0)];
+        tick.lineWidth = 1.6;
+        tick.lineCapStyle = NSLineCapStyleRound;
+        tick.lineJoinStyle = NSLineJoinStyleRound;
+        [NSColor.whiteColor setStroke];
+        [tick stroke];
+    } else {
+        [NSColor.controlBackgroundColor setFill];
+        [outline fill];
+        [NSColor.separatorColor setStroke];
+        outline.lineWidth = 1.0;
+        [outline stroke];
+    }
+    NSDictionary<NSAttributedStringKey, id> *attributes = @{
+        NSFontAttributeName: [NSFont systemFontOfSize:12.0],
+        NSForegroundColorAttributeName: self.enabled ? NSColor.labelColor : NSColor.disabledControlTextColor,
+    };
+    [self.checkboxTitle drawAtPoint:NSMakePoint(19.0, floor((NSHeight(self.bounds) - 14.0) / 2.0))
+                     withAttributes:attributes];
+}
+@end
+
 @implementation CLBWebMenuDelegate (SettingsMenu)
 - (NSMenuItem *)sectionHeaderItemWithTitle:(NSString *)title {
     if (@available(macOS 14.0, *)) {
@@ -148,6 +288,20 @@ static NSRect CLBTakeSettingsRow(NSRect *cursor, CGFloat x, CGFloat width, CGFlo
     if (_providerRotateInterval <= 0.0) {
         _providerRotateInterval = CLBLoadProviderRotateInterval(self.preferences);
     }
+
+    NSMenuItem *languageParent = [[NSMenuItem alloc] initWithTitle:@"语言 / Language" action:nil keyEquivalent:@""];
+    NSMenu *languageMenu = [NSMenu new];
+    NSArray<NSString *> *languageTitles = @[@"跟随系统 / System", @"中文 / 简体中文", @"English"];
+    for (NSInteger mode = 0; mode <= 2; mode++) {
+        NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:languageTitles[(NSUInteger)mode]
+            action:@selector(selectLanguageMode:) keyEquivalent:@""];
+        item.target = self;
+        item.tag = mode;
+        [languageMenu addItem:item];
+    }
+    languageParent.submenu = languageMenu;
+    [_settingsMenu addItem:languageParent];
+    [_settingsMenu addItem:NSMenuItem.separatorItem];
 
     // 1. 显示模型
     [_settingsMenu addItem:[self sectionHeaderItemWithTitle:@"显示模型"]];
@@ -212,57 +366,21 @@ static NSRect CLBTakeSettingsRow(NSRect *cursor, CGFloat x, CGFloat width, CGFlo
     _rotateIntervalItem.submenu = rotateIntervalMenu;
     [_settingsMenu addItem:_rotateIntervalItem];
 
-    // 2. 额度口径（各模型独立）
+    // 2. 全局状态栏窗口多选
     [_settingsMenu addItem:NSMenuItem.separatorItem];
-    [_settingsMenu addItem:[self sectionHeaderItemWithTitle:@"额度口径"]];
-
-    NSMenuItem *codexQuotaParent = [[NSMenuItem alloc] initWithTitle:@"Codex 显示"
-                                                              action:nil
-                                                       keyEquivalent:@""];
-    NSMenu *codexQuotaMenu = [NSMenu new];
-    _dailyStatusItem = [[NSMenuItem alloc] initWithTitle:@"日额度"
-                                                   action:@selector(selectStatusQuota:)
-                                            keyEquivalent:@""];
-    _dailyStatusItem.target = self;
-    _dailyStatusItem.tag = CLBStatusQuotaModeDaily;
-    [codexQuotaMenu addItem:_dailyStatusItem];
-
-    _fiveHourStatusItem = [[NSMenuItem alloc] initWithTitle:@"5h 额度"
-                                                      action:@selector(selectStatusQuota:)
-                                               keyEquivalent:@""];
-    _fiveHourStatusItem.target = self;
-    _fiveHourStatusItem.tag = CLBStatusQuotaModeFiveHour;
-    [codexQuotaMenu addItem:_fiveHourStatusItem];
-    codexQuotaParent.submenu = codexQuotaMenu;
-    [_settingsMenu addItem:codexQuotaParent];
-
-    NSMenuItem *geminiQuotaParent = [[NSMenuItem alloc] initWithTitle:@"Gemini 显示"
-                                                               action:nil
-                                                        keyEquivalent:@""];
-    NSMenu *geminiQuotaMenu = [NSMenu new];
-    _geminiDailyStatusItem = [[NSMenuItem alloc] initWithTitle:@"日额度"
-                                                        action:@selector(selectGeminiStatusQuota:)
-                                                 keyEquivalent:@""];
-    _geminiDailyStatusItem.target = self;
-    _geminiDailyStatusItem.tag = CLBStatusQuotaModeDaily;
-    [geminiQuotaMenu addItem:_geminiDailyStatusItem];
-
-    _geminiFiveHourStatusItem = [[NSMenuItem alloc] initWithTitle:@"5h 额度"
-                                                           action:@selector(selectGeminiStatusQuota:)
-                                                    keyEquivalent:@""];
-    _geminiFiveHourStatusItem.target = self;
-    _geminiFiveHourStatusItem.tag = CLBStatusQuotaModeFiveHour;
-    [geminiQuotaMenu addItem:_geminiFiveHourStatusItem];
-    geminiQuotaParent.submenu = geminiQuotaMenu;
-    [_settingsMenu addItem:geminiQuotaParent];
-    NSMenuItem *claudeParent = [[NSMenuItem alloc] initWithTitle:@"Claude 显示（含第三方）" action:nil keyEquivalent:@""];
-    NSMenu *claudeQuotaMenu = [NSMenu new];
-    _claudeDailyStatusItem = [[NSMenuItem alloc] initWithTitle:@"日额度" action:@selector(selectClaudeStatusQuota:) keyEquivalent:@""];
-    _claudeFiveHourStatusItem = [[NSMenuItem alloc] initWithTitle:@"5h 额度" action:@selector(selectClaudeStatusQuota:) keyEquivalent:@""];
-    _claudeDailyStatusItem.target = self; _claudeDailyStatusItem.tag = CLBStatusQuotaModeDaily;
-    _claudeFiveHourStatusItem.target = self; _claudeFiveHourStatusItem.tag = CLBStatusQuotaModeFiveHour;
-    [claudeQuotaMenu addItem:_claudeDailyStatusItem]; [claudeQuotaMenu addItem:_claudeFiveHourStatusItem];
-    claudeParent.submenu = claudeQuotaMenu; [_settingsMenu addItem:claudeParent];
+    [_settingsMenu addItem:[self sectionHeaderItemWithTitle:@"状态栏窗口"]];
+    NSMutableArray<NSMenuItem *> *windowItems = [NSMutableArray arrayWithCapacity:3];
+    NSArray<NSString *> *windowNames = @[@"日", @"5h", @"周"];
+    NSUInteger windowBits[] = {CLBStatusWindowsDay, CLBStatusWindowsFiveHour, CLBStatusWindowsWeek};
+    for (NSUInteger index = 0; index < 3; index++) {
+        NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:windowNames[index]
+            action:@selector(toggleStatusWindow:) keyEquivalent:@""];
+        item.target = self;
+        item.tag = (NSInteger)windowBits[index];
+        [_settingsMenu addItem:item];
+        [windowItems addObject:item];
+    }
+    _statusWindowMenuItems = windowItems;
 
     // 3. 外观与配色
     [_settingsMenu addItem:NSMenuItem.separatorItem];
@@ -459,38 +577,35 @@ static NSRect CLBTakeSettingsRow(NSRect *cursor, CGFloat x, CGFloat width, CGFlo
     [content addSubview:firstSeparator];
     cursor.origin.y -= 10.0;
 
-    // 分区 2：额度口径
-    sectionLabel(@"额度口径", CLBTakeSettingsRow(&cursor,
-        CLBSettingsPopoverPadding, CLBSettingsPopoverContentWidth, 14.0));
+    // 全局状态栏窗口是一组复选框，不再按模型拆分。
+    sectionLabel(CLBLocalizedStringForDefaults(self.preferences, @"状态栏窗口", @"Status Windows"),
+        CLBTakeSettingsRow(&cursor, CLBSettingsPopoverPadding, CLBSettingsPopoverContentWidth, 14.0));
     cursor.origin.y -= 6.0;
-
-    NSArray<NSString *> *quotaTitles = @[@"Codex", @"Gemini", @"Claude"];
-    SEL quotaActions[] = {@selector(selectStatusQuota:), @selector(selectGeminiStatusQuota:),
-        @selector(selectClaudeStatusQuota:)};
+    NSRect windowsRow = CLBTakeSettingsRow(&cursor, CLBSettingsPopoverPadding,
+        CLBSettingsPopoverContentWidth, 22.0);
+    NSMutableArray<NSButton *> *windowChecks = [NSMutableArray arrayWithCapacity:3];
+    NSArray<NSString *> *windowTitles = @[@"日", @"5h", @"周"];
+    NSUInteger windowTags[] = {CLBStatusWindowsDay, CLBStatusWindowsFiveHour, CLBStatusWindowsWeek};
     for (NSInteger index = 0; index < 3; index++) {
-        NSRect row = CLBTakeSettingsRow(&cursor, CLBSettingsPopoverPadding,
-            CLBSettingsPopoverContentWidth, 24.0);
-        rowLabel(quotaTitles[index], NSMakeRect(CLBSettingsPopoverPadding, row.origin.y + 3.0, 84.0, 18.0));
-        NSSegmentedControl *control = [[NSSegmentedControl alloc] initWithFrame:
-            NSMakeRect(CLBSettingsPopoverRight - 140.0, row.origin.y, 140.0, 24.0)];
-        control.segmentCount = 2;
-        [control setLabel:@"日额度" forSegment:0];
-        [control setLabel:@"5h" forSegment:1];
-        [control setWidth:70.0 forSegment:0];
-        [control setWidth:70.0 forSegment:1];
-        control.segmentStyle = NSSegmentStyleTexturedRounded;
-        control.trackingMode = NSSegmentSwitchTrackingSelectOne;
-        control.target = self;
-        control.action = quotaActions[index];
-        control.accessibilityLabel = [NSString stringWithFormat:@"%@ 额度口径", quotaTitles[index]];
-        control.accessibilityIdentifier = [NSString stringWithFormat:@"Huazhou.settings.quota.%ld",
-                                           (long)index];
-        [content addSubview:control];
-        if (index == 0) _popoverCodexQuotaControl = control;
-        else if (index == 1) _popoverGeminiQuotaControl = control;
-        else _popoverClaudeQuotaControl = control;
-        if (index < 2) cursor.origin.y -= 6.0;
+        CLBStatusWindowCheckbox *check = [CLBStatusWindowCheckbox new];
+        [check setButtonType:NSButtonTypeToggle];
+        check.bordered = NO;
+        check.title = @"";
+        check.checkboxTitle = windowTitles[(NSUInteger)index];
+        check.target = self;
+        check.action = @selector(toggleStatusWindow:);
+        check.frame = NSMakeRect(CLBSettingsPopoverPadding + index * 76.0,
+            windowsRow.origin.y + 1.0, 72.0, 20.0);
+        check.tag = (NSInteger)windowTags[index];
+        check.font = [NSFont systemFontOfSize:12.0];
+        check.accessibilityRole = NSAccessibilityCheckBoxRole;
+        check.accessibilityLabel = windowTitles[(NSUInteger)index];
+        check.accessibilityIdentifier = [NSString stringWithFormat:@"Huazhou.settings.window.%ld", (long)index];
+        [content addSubview:check];
+        [windowChecks addObject:check];
     }
+    _popoverStatusWindowCheckboxes = windowChecks;
+    cursor.origin.y -= 8.0;
     cursor.origin.y -= 10.0;
 
     NSBox *secondSeparator = [[NSBox alloc] initWithFrame:CLBTakeSettingsRow(&cursor,
@@ -542,7 +657,7 @@ static NSRect CLBTakeSettingsRow(NSRect *cursor, CGFloat x, CGFloat width, CGFlo
     [content addSubview:_popoverColorModeControl];
     cursor.origin.y -= 8.0;
 
-    NSArray<NSString *> *colorTitles = @[@"Codex", @"Gemini", @"Claude (3P)"];
+    NSArray<NSString *> *colorTitles = @[@"Codex", @"Gemini", CLBIsEnglish(self.preferences) ? @"3P Claude" : @"Claude (3P)"];
     for (NSInteger provider = 0; provider < 3; provider++) {
         NSRect row = CLBTakeSettingsRow(&cursor, CLBSettingsPopoverPadding,
             CLBSettingsPopoverContentWidth, 20.0);
@@ -576,6 +691,25 @@ static NSRect CLBTakeSettingsRow(NSRect *cursor, CGFloat x, CGFloat width, CGFlo
         else _popoverClaudeColorButtons = buttons;
         if (provider < 2) cursor.origin.y -= 4.0;
     }
+
+    cursor.origin.y -= 10.0;
+    NSBox *thirdSeparator = [[NSBox alloc] initWithFrame:CLBTakeSettingsRow(&cursor,
+        CLBSettingsPopoverPadding, CLBSettingsPopoverContentWidth, 1.0)];
+    thirdSeparator.boxType = NSBoxSeparator;
+    [content addSubview:thirdSeparator];
+
+    NSTextField *languageLabel = [NSTextField labelWithString:@"语言 / Language"];
+    languageLabel.frame = NSMakeRect(CLBSettingsPopoverPadding, 12.0, 102.0, 20.0);
+    languageLabel.font = [NSFont systemFontOfSize:12.0];
+    [content addSubview:languageLabel];
+    _popoverLanguageControl = [[NSPopUpButton alloc] initWithFrame:
+        NSMakeRect(CLBSettingsPopoverRight - 134.0, 10.0, 134.0, 24.0) pullsDown:NO];
+    for (NSString *title in @[@"跟随系统 / System", @"中文", @"English"])
+        [_popoverLanguageControl addItemWithTitle:title];
+    _popoverLanguageControl.target = self;
+    _popoverLanguageControl.action = @selector(selectPopoverLanguageMode:);
+    _popoverLanguageControl.accessibilityIdentifier = @"Huazhou.settings.language";
+    [content addSubview:_popoverLanguageControl];
 
     _settingsPopover = [NSPopover new];
     _settingsPopover.behavior = NSPopoverBehaviorTransient;
@@ -617,19 +751,27 @@ static NSRect CLBTakeSettingsRow(NSRect *cursor, CGFloat x, CGFloat width, CGFlo
         }
     }
 
-    _popoverCodexQuotaControl.selectedSegment = _statusQuotaMode == CLBStatusQuotaModeFiveHour ? 1 : 0;
-    _popoverGeminiQuotaControl.selectedSegment =
-        _geminiStatusQuotaMode == CLBStatusQuotaModeFiveHour ? 1 : 0;
-    _popoverClaudeQuotaControl.selectedSegment =
-        _claudeStatusQuotaMode == CLBStatusQuotaModeFiveHour ? 1 : 0;
+    NSInteger selectedWindows = __builtin_popcount((unsigned int)_statusWindowsMask);
+    BOOL english = CLBIsEnglish(self.preferences);
+    NSArray<NSString *> *windowTitles = english ? @[@"Day", @"5h", @"Week"] : @[@"日", @"5h", @"周"];
+    for (NSUInteger index = 0; index < _popoverStatusWindowCheckboxes.count; index++) {
+        CLBStatusWindowCheckbox *check = (CLBStatusWindowCheckbox *)_popoverStatusWindowCheckboxes[index];
+        BOOL selected = (_statusWindowsMask & (NSUInteger)check.tag) != 0;
+        check.state = selected ? NSControlStateValueOn : NSControlStateValueOff;
+        check.enabled = !selected || selectedWindows > 1;
+        check.checkboxTitle = windowTitles[index];
+        check.accessibilityLabel = windowTitles[index];
+        [check setNeedsDisplay:YES];
+    }
     _popoverStyleControl.selectedSegment = _statusDisplayMode == CLBStatusDisplayModeRing ? 1 : 0;
     _popoverColorModeControl.selectedSegment =
         [self.preferences boolForKey:CLBStatusMonochromeDefaultsKey] ? 1 : 0;
+    [_popoverLanguageControl selectItemAtIndex:CLBCurrentLanguageMode(self.preferences)];
 
     NSArray<NSArray<NSButton *> *> *colorRows = @[
         _popoverCodexColorButtons, _popoverGeminiColorButtons, _popoverClaudeColorButtons,
     ];
-    NSArray<NSString *> *colorTitles = @[@"Codex", @"Gemini", @"Claude (3P)"];
+    NSArray<NSString *> *colorTitles = @[@"Codex", @"Gemini", CLBIsEnglish(self.preferences) ? @"3P Claude" : @"Claude (3P)"];
     for (NSInteger provider = 0; provider < 3; provider++) {
         NSInteger selected = [self agentColorForProvider:provider];
         for (NSButton *button in colorRows[(NSUInteger)provider]) {
@@ -641,6 +783,65 @@ static NSRect CLBTakeSettingsRow(NSRect *cursor, CGFloat x, CGFloat width, CGFlo
             [button setNeedsDisplay:YES];
         }
     }
+}
+
+- (void)selectLanguageMode:(NSMenuItem *)sender {
+    [self.preferences setInteger:sender.tag forKey:CLBLanguageModeDefaultsKey];
+    BOOL english = CLBIsEnglish(self.preferences);
+    _weeklyTitle.stringValue = english ? @"Weekly" : @"本周剩余";
+    _fiveHourTitle.stringValue = english ? @"5h Left" : @"5h 剩余";
+    _calendarTitle.stringValue = english ? @"Daily" : @"每日用量";
+    for (NSView *view in _panel.contentView.subviews) {
+        if ([view isKindOfClass:NSTextField.class]
+            && [((NSTextField *)view).stringValue isEqualToString:english ? @"每日用量" : @"Daily usage"])
+            ((NSTextField *)view).stringValue = english ? @"Daily usage" : @"每日用量";
+    }
+    [self refreshQuota];
+    [self updatePlanControls];
+    if (_hasCachedQuota) [self updateStatus];
+    _chartView.english = english;
+    _dailyChartView.english = english;
+    for (CLBWorkdayButton *button in _workdayButtons) button.english = english;
+    [_chartView setNeedsDisplay:YES];
+    [_dailyChartView setNeedsDisplay:YES];
+    for (CLBWorkdayButton *button in _workdayButtons) [button setNeedsDisplay:YES];
+    CLBTranslateSettingsView(_panel.contentView, english);
+    [self updateStatusMenu];
+    [self updateStatusDisplayMenu];
+    [self updateProviderMenu];
+    [self syncSettingsPopover];
+    CLBTranslateMenu(_contextMenu, english);
+    CLBTranslateMenu(_settingsMenu, english);
+    CLBTranslateSettingsView(_settingsPopover.contentViewController.view, english);
+    _chartView.english = english;
+    _dailyChartView.english = english;
+    for (CLBWorkdayButton *button in _workdayButtons) button.english = english;
+}
+
+- (void)selectPopoverLanguageMode:(NSPopUpButton *)sender {
+    [self.preferences setInteger:sender.indexOfSelectedItem forKey:CLBLanguageModeDefaultsKey];
+    [self refreshQuota];
+    [self updatePlanControls];
+    if (_hasCachedQuota) [self updateStatus];
+    BOOL english = CLBIsEnglish(self.preferences);
+    _weeklyTitle.stringValue = english ? @"Weekly" : @"本周剩余";
+    _fiveHourTitle.stringValue = english ? @"5h Left" : @"5h 剩余";
+    _calendarTitle.stringValue = english ? @"Daily" : @"每日用量";
+    _chartView.english = english;
+    _dailyChartView.english = english;
+    for (CLBWorkdayButton *button in _workdayButtons) button.english = english;
+    [_chartView setNeedsDisplay:YES];
+    [_dailyChartView setNeedsDisplay:YES];
+    for (CLBWorkdayButton *button in _workdayButtons) [button setNeedsDisplay:YES];
+    CLBTranslateSettingsView(_panel.contentView, english);
+    [self updateStatusMenu];
+    [self updateStatusDisplayMenu];
+    [self updateProviderMenu];
+    [self syncSettingsPopover];
+    english = CLBIsEnglish(self.preferences);
+    CLBTranslateMenu(_contextMenu, english);
+    CLBTranslateMenu(_settingsMenu, english);
+    CLBTranslateSettingsView(_settingsPopover.contentViewController.view, english);
 }
 
 - (NSInteger)agentColorForProvider:(NSInteger)provider {
@@ -707,7 +908,8 @@ static NSRect CLBTakeSettingsRow(NSRect *cursor, CGFloat x, CGFloat width, CGFlo
 - (void)updateAgentColorMenus {
     [self updateMonochromeMenu];
     NSArray *menus = @[_codexColorMenu, _geminiColorMenu, _claudeColorMenu];
-    NSArray *titles = @[@"Codex 色调", @"Gemini 色调", @"Claude (3P) 色调"];
+    NSArray *titles = @[@"Codex 色调", @"Gemini 色调",
+        CLBIsEnglish(self.preferences) ? @"3P Claude tone" : @"Claude (3P) 色调"];
     for (NSInteger provider = 0; provider < 3; provider++) {
         NSInteger selected = [self agentColorForProvider:provider];
         for (NSMenuItem *item in [menus[(NSUInteger)provider] itemArray]) {
@@ -839,6 +1041,11 @@ static NSRect CLBTakeSettingsRow(NSRect *cursor, CGFloat x, CGFloat width, CGFlo
 }
 
 - (void)updateStatusMenu {
+    for (NSMenuItem *item in _statusWindowMenuItems) {
+        BOOL selected = (_statusWindowsMask & (NSUInteger)item.tag) != 0;
+        item.state = selected ? NSControlStateValueOn : NSControlStateValueOff;
+        item.enabled = !selected || __builtin_popcount((unsigned int)_statusWindowsMask) > 1;
+    }
     _dailyStatusItem.state = _statusQuotaMode == CLBStatusQuotaModeDaily
         ? NSControlStateValueOn : NSControlStateValueOff;
     _fiveHourStatusItem.state = _statusQuotaMode == CLBStatusQuotaModeFiveHour
@@ -849,6 +1056,19 @@ static NSRect CLBTakeSettingsRow(NSRect *cursor, CGFloat x, CGFloat width, CGFlo
         ? NSControlStateValueOn : NSControlStateValueOff;
     _claudeDailyStatusItem.state = _claudeStatusQuotaMode == CLBStatusQuotaModeDaily ? NSControlStateValueOn : NSControlStateValueOff;
     _claudeFiveHourStatusItem.state = _claudeStatusQuotaMode == CLBStatusQuotaModeFiveHour ? NSControlStateValueOn : NSControlStateValueOff;
+}
+
+- (void)toggleStatusWindow:(id)sender {
+    NSInteger bit = CLBSettingsSenderTag(sender);
+    if (bit <= 0) return;
+    NSUInteger next = _statusWindowsMask ^ (NSUInteger)bit;
+    if (next == 0) return;
+    _statusWindowsMask = next;
+    [self.preferences setInteger:(NSInteger)next forKey:CLBStatusWindowsMaskDefaultsKey];
+    [self.preferences synchronize];
+    [self updateStatusMenu];
+    if (_hasCachedQuota) [self updateStatus]; else [self showUnavailableStatus];
+    [self syncSettingsPopover];
 }
 
 - (void)applyTrackThirdParty:(BOOL)enabled {

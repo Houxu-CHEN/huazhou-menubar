@@ -17,6 +17,13 @@ FOUNDATION_EXPORT NSString *const CLBStatusPreferredPositionKey;
 FOUNDATION_EXPORT NSString *const CLBStatusDailyLabel;
 FOUNDATION_EXPORT NSString *const CLBStatusFiveHourLabel;
 FOUNDATION_EXPORT NSString *const CLBStatusQuotaModeDefaultsKey;
+FOUNDATION_EXPORT NSString *const CLBStatusWindowsMaskDefaultsKey;
+FOUNDATION_EXPORT NSUInteger CLBStatusWindowsMask(NSUserDefaults *defaults);
+enum {
+    CLBStatusWindowsDay = 1,
+    CLBStatusWindowsFiveHour = 2,
+    CLBStatusWindowsWeek = 4,
+};
 FOUNDATION_EXPORT NSString *const CLBGeminiStatusQuotaModeDefaultsKey;
 FOUNDATION_EXPORT NSString *const CLBStatusDisplayModeDefaultsKey;
 FOUNDATION_EXPORT NSString *const CLBStatusProviderModeDefaultsKey;
@@ -214,6 +221,7 @@ FOUNDATION_EXPORT NSInteger CLBLocalTodayOrdinalForCycle(NSTimeInterval now,
                                               NSTimeInterval cycleStart);
 FOUNDATION_EXPORT NSString *CLBLocalTodayAXString(NSTimeInterval now);
 FOUNDATION_EXPORT NSString *CLBBalanceHelpText(CLBQuotaPlan plan);
+FOUNDATION_EXPORT NSString *CLBBalanceHelpTextLocalized(CLBQuotaPlan plan, BOOL english);
 FOUNDATION_EXPORT BOOL CLBReadPersistedAllocation(NSUserDefaults *defaults,
                                        NSString *daysKey,
                                        NSString *reserveKey,

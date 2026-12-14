@@ -145,8 +145,8 @@ static NSColor *CLBReadableAccentColor(NSColor *color, CGFloat lightDarkenFracti
     }
     NSDictionary *small = @{NSFontAttributeName: [NSFont systemFontOfSize:9 weight:NSFontWeightMedium],
                              NSForegroundColorAttributeName: NSColor.secondaryLabelColor};
-    NSString *left = [NSString stringWithFormat:@"保留 %.0f%%", self.displayedAllocation.reserve];
-    NSString *right = [NSString stringWithFormat:@"每日池 %.0f%%", 100 - self.displayedAllocation.reserve];
+    NSString *left = [NSString stringWithFormat:self.english ? @"Reserve %.0f%%" : @"保留 %.0f%%", self.displayedAllocation.reserve];
+    NSString *right = [NSString stringWithFormat:self.english ? @"Daily Pool %.0f%%" : @"每日池 %.0f%%", 100 - self.displayedAllocation.reserve];
     [left drawAtPoint:NSMakePoint(0, 9) withAttributes:small];
     [right drawAtPoint:NSMakePoint(NSWidth(track) - [right sizeWithAttributes:small].width, 9) withAttributes:small];
 }
@@ -412,7 +412,7 @@ int CLBRenderBarSample(double used, NSString *path) {
     [percent drawAtPoint:NSMakePoint(floor((NSWidth(self.bounds) - percentSize.width) / 2.0), 4.0)
           withAttributes:percentAttributes];
 
-    NSArray<NSString *> *levels = @[@"无", @"低", @"中", @"高"];
+    NSArray<NSString *> *levels = self.english ? @[@"Off", @"Low", @"Med", @"High"] : @[@"无", @"低", @"中", @"高"];
     NSString *levelText = levels[(NSUInteger)clampedLevel];
     NSDictionary<NSAttributedStringKey, id> *levelAttributes = @{
         NSFontAttributeName: [NSFont systemFontOfSize:10.0 weight:NSFontWeightSemibold],

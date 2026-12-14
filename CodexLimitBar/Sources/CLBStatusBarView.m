@@ -603,7 +603,7 @@ typedef struct {
 - (CGFloat)numberSlotWidthForLabel:(NSString *)label number:(NSString *)number color:(NSColor *)color {
     CGFloat width = [self numberSlotWidthForText:number otherText:nil color:color];
     if (CLBProviderModeIsSingle(self.providerMode)) return width;
-    BOOL weekly = [label isEqualToString:@"周"];
+    BOOL weekly = [label isEqualToString:@"周"] || [label isEqualToString:@"Week"];
     NSArray<NSString *> *texts = @[(weekly ? self.codexWeeklyText : self.codexSecondaryText) ?: @"—",
         (weekly ? self.geminiWeeklyText : self.geminiSecondaryText) ?: @"—",
         (weekly ? self.claudeWeeklyText : self.claudeSecondaryText) ?: @"—",
@@ -652,7 +652,7 @@ typedef struct {
     [label drawAtPoint:NSMakePoint(x, labelY) withAttributes:labelAttributes];
     CGFloat indicatorX = x + labelWidth + 2.0;
     if (self.providerMode == CLBStatusProviderSplitRing) {
-        BOOL weekly = [label isEqualToString:@"周"];
+        BOOL weekly = [label isEqualToString:@"周"] || [label isEqualToString:@"Week"];
         double fills[] = {weekly ? self.codexWeeklyFill : self.codexSecondaryFill,
                           weekly ? self.geminiWeeklyFill : self.geminiSecondaryFill,
                           weekly ? self.claudeWeeklyFill : self.claudeSecondaryFill,
@@ -679,7 +679,7 @@ typedef struct {
             [self drawSplitBatteryAtX:indicatorX centerY:NSMidY(self.bounds)
                                slots:slots count:count thirdParty:thirdParty colors:colors];
     } else if (!CLBProviderModeIsSingle(self.providerMode) && self.showsGemini && self.trackGeminiThirdParty) {
-        BOOL weekly = [label isEqualToString:@"周"];
+        BOOL weekly = [label isEqualToString:@"周"] || [label isEqualToString:@"Week"];
         double thirdParty = weekly ? self.geminiThirdPartyWeeklyFill : self.geminiThirdPartySecondaryFill;
         CLBVisibleProvidersMask activeProvider = self.showsClaudeThirdParty
             ? CLBVisibleProviderClaudeThirdParty : self.showsClaude ? CLBVisibleProviderClaude
@@ -720,7 +720,7 @@ typedef struct {
 
 - (CGFloat)requiredWidthForWeeklyText:(NSString *)weeklyText todayText:(NSString *)todayText {
     NSString *secondaryLabel = self.quotaMode == CLBStatusQuotaModeFiveHour
-        ? CLBStatusFiveHourLabel : CLBStatusDailyLabel;
+        ? CLBStatusFiveHourLabel : self.english ? @"Day" : CLBStatusDailyLabel;
     return 1.0
         + [self cellWidthForLabel:@"周" number:weeklyText color:CLBStatusWeeklyColor()]
         + 4.0
@@ -731,11 +731,24 @@ typedef struct {
 
 - (CGFloat)requiredWidth {
     NSString *weeklyText = self.hasQuota ? [self percentStringForValue:self.plan.remaining] : @"—";
-    double secondaryValue = self.quotaMode == CLBStatusQuotaModeFiveHour
-        ? self.fiveHourRemainingPercent : self.plan.signedDailyPercent;
-    NSString *todayText = self.hasQuota && (self.quotaMode != CLBStatusQuotaModeFiveHour
-        || self.hasFiveHourQuota) ? [self percentStringForValue:secondaryValue] : @"—";
-    CGFloat quotaWidth = [self requiredWidthForWeeklyText:weeklyText todayText:todayText];
+    NSString *weekLabel = self.english ? @"Week" : @"周";
+    NSString *dayLabel = self.english ? @"Day" : CLBStatusDailyLabel;
+    NSUInteger mask = self.statusWindowsMask ? self.statusWindowsMask : (CLBStatusWindowsDay | CLBStatusWindowsFiveHour);
+    CGFloat quotaWidth = 1.0;
+    NSUInteger count = 0;
+    if (mask & CLBStatusWindowsWeek) {
+        quotaWidth += [self cellWidthForLabel:weekLabel number:weeklyText color:CLBStatusWeeklyColor()];
+        count++;
+    }
+    if (mask & CLBStatusWindowsDay) {
+        quotaWidth += [self cellWidthForLabel:dayLabel number:[self percentStringForValue:self.plan.signedDailyPercent] color:CLBStatusWeeklyColor()];
+        count++;
+    }
+    if (mask & CLBStatusWindowsFiveHour) {
+        quotaWidth += [self cellWidthForLabel:CLBStatusFiveHourLabel number:(self.hasFiveHourQuota ? [self percentStringForValue:self.fiveHourRemainingPercent] : @"—") color:CLBStatusWeeklyColor()];
+        count++;
+    }
+    if (count > 1) quotaWidth += 4.0 * (count - 1);
     NSString *countdownText = [self countdownValueString];
     CGFloat clocksWidth = !CLBProviderModeIsSingle(self.providerMode) ? 27.0 : 13.0;
     CGFloat countdownWidth = 5.0 + clocksWidth + 2.0
@@ -752,30 +765,37 @@ typedef struct {
             ? (self.geminiColor ?: NSColor.systemBlueColor)
             : (self.codexColor ?: NSColor.systemTealColor));
     if (self.monochrome && CLBProviderModeIsSingle(self.providerMode)) weeklyColor = NSColor.labelColor;
-    BOOL showFiveHour = self.quotaMode == CLBStatusQuotaModeFiveHour;
-    NSColor *todayColor = self.hasQuota && (!showFiveHour || self.hasFiveHourQuota)
-        ? (showFiveHour ? CLBStatusWeeklyColor() : CLBStatusTodayColor(self.plan))
+    NSUInteger mask = self.statusWindowsMask ? self.statusWindowsMask : (CLBStatusWindowsDay | CLBStatusWindowsFiveHour);
+    NSColor *todayColor = self.hasQuota
+        ? CLBStatusTodayColor(self.plan)
         : CLBStatusWeeklyColor();
     if (self.providerMode != CLBStatusProviderCodex) todayColor = weeklyColor;
     if (self.monochrome && CLBProviderModeIsSingle(self.providerMode)) todayColor = NSColor.labelColor;
     NSString *weeklyText = self.hasQuota ? [self percentStringForValue:self.plan.remaining] : @"—";
-    double secondaryValue = showFiveHour ? self.fiveHourRemainingPercent : self.plan.signedDailyPercent;
-    NSString *todayText = self.hasQuota && (!showFiveHour || self.hasFiveHourQuota)
-        ? [self percentStringForValue:secondaryValue] : @"—";
+    NSString *weekLabel = self.english ? @"Week" : @"周";
+    NSString *dayLabel = self.english ? @"Day" : CLBStatusDailyLabel;
     CGFloat startX = 1.0;
-    CGFloat x = [self drawCellAtX:startX
-                            label:@"周"
-                           number:weeklyText
-                            color:weeklyColor
-                      fillPercent:self.hasQuota ? self.plan.remaining : 0.0
-                      dangerBadge:NO];
-    x = [self drawCellAtX:x + 4.0
-                    label:showFiveHour ? CLBStatusFiveHourLabel : CLBStatusDailyLabel
-                   number:todayText
-                    color:todayColor
-              fillPercent:self.hasQuota && isfinite(secondaryValue)
-                  ? secondaryValue : 0.0
-              dangerBadge:self.hasQuota && !showFiveHour && self.plan.tier == CLBQuotaTierDanger];
+    CGFloat x = startX;
+    BOOL firstWindow = YES;
+    if (mask & CLBStatusWindowsWeek) {
+        x = [self drawCellAtX:x label:weekLabel number:weeklyText color:weeklyColor
+            fillPercent:self.hasQuota ? self.plan.remaining : 0.0 dangerBadge:NO];
+        firstWindow = NO;
+    }
+    if (mask & CLBStatusWindowsDay) {
+        if (!firstWindow) x += 4.0;
+        NSString *dayText = self.hasQuota ? [self percentStringForValue:self.plan.signedDailyPercent] : @"—";
+        x = [self drawCellAtX:x label:dayLabel number:dayText color:todayColor
+            fillPercent:self.hasQuota ? self.plan.signedDailyPercent : 0.0
+            dangerBadge:self.hasQuota && self.plan.tier == CLBQuotaTierDanger];
+        firstWindow = NO;
+    }
+    if (mask & CLBStatusWindowsFiveHour) {
+        if (!firstWindow) x += 4.0;
+        NSString *fiveText = self.hasFiveHourQuota ? [self percentStringForValue:self.fiveHourRemainingPercent] : @"—";
+        x = [self drawCellAtX:x label:CLBStatusFiveHourLabel number:fiveText color:weeklyColor
+            fillPercent:self.hasFiveHourQuota ? self.fiveHourRemainingPercent : 0.0 dangerBadge:NO];
+    }
 
     NSString *countdownText = [self countdownValueString];
     CGFloat countdownX = x + 5.0;

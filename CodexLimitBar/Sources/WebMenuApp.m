@@ -20,13 +20,17 @@ static double CLBStatusSecondaryValue(CLBProviderStatusQuota quota, CLBStatusQuo
 }
 
 static NSString *CLBStatusQuotaDescription(NSString *name, CLBProviderStatusQuota quota, NSTimeInterval now,
-                                           CLBFiveHourClockDirection direction) {
-    if (!quota.available) return [NSString stringWithFormat:@"%@：—", name];
+                                           CLBFiveHourClockDirection direction, BOOL english) {
+    if (!quota.available) return [NSString stringWithFormat:english ? @"%@: unavailable" : @"%@：—", name];
     NSString *daily = isfinite(quota.plan.signedDailyPercent) ? CLBPercentString(quota.plan.signedDailyPercent) : @"—";
     NSString *fiveHour = quota.hasFiveHour ? CLBPercentString(quota.fiveHourRemaining) : @"—";
     NSString *clock = CLBFiveHourClockValueString(quota.hasFiveHour, quota.fiveHourReset, now, direction);
-    return [NSString stringWithFormat:@"%@：周%@，日%@，5h%@，计时%@", name,
-        CLBPercentString(quota.plan.remaining), daily, fiveHour, clock];
+    return english
+        ? [NSString stringWithFormat:@"%@ · Week %@ · Day %@ · 5h %@ · %@ %@", name,
+            CLBPercentString(quota.plan.remaining), daily, fiveHour,
+            direction == CLBFiveHourClockDirectionCountUp ? @"Used" : @"Left", clock]
+        : [NSString stringWithFormat:@"%@：周%@，日%@，5h%@，计时%@", name,
+            CLBPercentString(quota.plan.remaining), daily, fiveHour, clock];
 }
 
 @implementation CLBWebMenuDelegate
@@ -125,6 +129,7 @@ static NSString *CLBStatusQuotaDescription(NSString *name, CLBProviderStatusQuot
     _reservePreference = CLBValidReservePercentForMask(storedReserve, _workdayMask);
     _statusQuotaMode = [defaults integerForKey:CLBStatusQuotaModeDefaultsKey]
         == CLBStatusQuotaModeFiveHour ? CLBStatusQuotaModeFiveHour : CLBStatusQuotaModeDaily;
+    _statusWindowsMask = CLBStatusWindowsMask(defaults);
     _geminiStatusQuotaMode = [defaults objectForKey:CLBGeminiStatusQuotaModeDefaultsKey]
         ? ([defaults integerForKey:CLBGeminiStatusQuotaModeDefaultsKey] == CLBStatusQuotaModeFiveHour
             ? CLBStatusQuotaModeFiveHour : CLBStatusQuotaModeDaily)
@@ -226,6 +231,8 @@ static NSString *CLBStatusQuotaDescription(NSString *name, CLBProviderStatusQuot
     _statusContent.hasQuota = NO;
     _statusContent.segmentCount = _segmentCount;
     _statusContent.quotaMode = _statusQuotaMode;
+    _statusContent.statusWindowsMask = _statusWindowsMask;
+    _statusContent.english = CLBIsEnglish(self.preferences);
     _statusContent.displayMode = _statusDisplayMode;
     _statusContent.providerMode = _statusProviderMode;
     _statusContent.fiveHourClockDirection = _fiveHourClockDirection;
@@ -470,6 +477,8 @@ static NSString *CLBStatusQuotaDescription(NSString *name, CLBProviderStatusQuot
     _statusContent.hasQuota = NO;
     _statusContent.segmentCount = _segmentCount;
     _statusContent.quotaMode = _statusQuotaMode;
+    _statusContent.statusWindowsMask = _statusWindowsMask;
+    _statusContent.english = CLBIsEnglish(self.preferences);
     _statusContent.displayMode = _statusDisplayMode;
     _statusContent.fiveHourClockDirection = _fiveHourClockDirection;
     _statusContent.hasFiveHourQuota = NO;
@@ -507,7 +516,9 @@ static NSString *CLBStatusQuotaDescription(NSString *name, CLBProviderStatusQuot
     [self layoutCycleStart:@"—" end:@"—"];
     _tierValue.stringValue = @"—";
     _todayTitle.stringValue = _segmentCount == 7 ? @"今日剩余" : @"当前段剩余";
-    _allocationTitle.stringValue = _segmentCount == 7 ? @"今日设定额度" : @"当前段设定额度";
+    _allocationTitle.stringValue = _segmentCount == 7
+        ? CLBLocalizedStringForDefaults(self.preferences, @"今日设定额度", @"Daily Cap")
+        : CLBLocalizedStringForDefaults(self.preferences, @"当前段设定额度", @"Period Cap");
     _undoReplanButton.hidden = YES;
     _todayHelpButton.hidden = YES;
     [_helpPopover close];
@@ -539,6 +550,8 @@ static NSString *CLBStatusQuotaDescription(NSString *name, CLBProviderStatusQuot
     _statusContent.plan = plan;
     _statusContent.segmentCount = _segmentCount;
     _statusContent.quotaMode = _statusQuotaMode;
+    _statusContent.statusWindowsMask = _statusWindowsMask;
+    _statusContent.english = CLBIsEnglish(self.preferences);
     _statusContent.displayMode = _statusDisplayMode;
     _statusContent.fiveHourClockDirection = _fiveHourClockDirection;
     _statusContent.hasFiveHourQuota = _hasCachedFiveHourQuota;
@@ -553,11 +566,12 @@ static NSString *CLBStatusQuotaDescription(NSString *name, CLBProviderStatusQuot
     _fiveHourDialView.frame = NSMakeRect(258, 256 + calendarOffset, 26, 26);
     _fiveHourDialView.hidden = NO;
     _fiveHourCountdownValue.hidden = NO;
+    BOOL english = CLBIsEnglish(self.preferences);
     _fiveHourValue.stringValue = _hasCachedFiveHourQuota
         ? [NSString stringWithFormat:@"%@%%", CLBDisplayNumber(_cachedFiveHourRemainingPercent)] : @"—";
     _fiveHourValue.accessibilityLabel = _hasCachedFiveHourQuota
-        ? [NSString stringWithFormat:@"5h剩余%@%%", CLBDisplayNumber(_cachedFiveHourRemainingPercent)]
-        : @"5h剩余暂不可用";
+        ? [NSString stringWithFormat:english ? @"5h left %@%%" : @"5h剩余%@%%", CLBDisplayNumber(_cachedFiveHourRemainingPercent)]
+        : (english ? @"5h quota unavailable" : @"5h剩余暂不可用");
     NSDateFormatter *fiveHourTimeFormat = [NSDateFormatter new];
     fiveHourTimeFormat.dateFormat = @"HH:mm";
     NSString *fiveHourResetText = _hasCachedFiveHourQuota && _cachedFiveHourResetAt > 0
@@ -566,13 +580,17 @@ static NSString *CLBStatusQuotaDescription(NSString *name, CLBProviderStatusQuot
         _hasCachedFiveHourQuota, _cachedFiveHourResetAt, now, _fiveHourClockDirection
     );
     _fiveHourCountdownValue.stringValue = [NSString stringWithFormat:@"%@ %@ · %@",
-        _fiveHourClockDirection == CLBFiveHourClockDirectionCountUp ? @"正计时" : @"倒计时",
+        _fiveHourClockDirection == CLBFiveHourClockDirectionCountUp
+            ? (english ? @"Used" : @"正计时") : (english ? @"Left" : @"倒计时"),
         fiveHourClockText, fiveHourResetText];
-    _fiveHourCountdownValue.toolTip = [NSString stringWithFormat:@"5 小时%@，%@ 重置",
-        _fiveHourClockDirection == CLBFiveHourClockDirectionCountUp ? @"已用" : @"剩余",
+    _fiveHourCountdownValue.toolTip = [NSString stringWithFormat:english ? @"5-hour window: %@, resets at %@" : @"5 小时%@，%@ 重置",
+        _fiveHourClockDirection == CLBFiveHourClockDirectionCountUp
+            ? (english ? @"used" : @"已用") : (english ? @"remaining" : @"剩余"),
         fiveHourResetText];
     _expiredValue.frame = NSMakeRect(14, 236 + calendarOffset, 130, 14);
-    _fiveHourDialView.accessibilityLabel = _hasCachedFiveHourQuota && _cachedFiveHourResetAt > 0
+    _fiveHourDialView.accessibilityLabel = english
+        ? [NSString stringWithFormat:@"5-hour %@ clock, %@", _fiveHourClockDirection == CLBFiveHourClockDirectionCountUp ? @"elapsed" : @"remaining", fiveHourClockText]
+        : _hasCachedFiveHourQuota && _cachedFiveHourResetAt > 0
         ? [NSString stringWithFormat:@"五小时双针%@圆盘，%@%@",
             _fiveHourClockDirection == CLBFiveHourClockDirectionCountUp ? @"正计时" : @"倒计时",
             _fiveHourClockDirection == CLBFiveHourClockDirectionCountUp ? @"已流逝" : @"剩余",
@@ -593,27 +611,32 @@ static NSString *CLBStatusQuotaDescription(NSString *name, CLBProviderStatusQuot
     _weeklyValue.stringValue = [NSString stringWithFormat:@"%@%%", CLBDisplayNumber(plan.remaining)];
     _weeklyValue.toolTip = nil;
     BOOL usesDailyTerms = _segmentCount == 7;
-    NSString *periodAllocationTitle = usesDailyTerms ? @"今日设定额度" : @"当前段设定额度";
+    NSString *periodAllocationTitle = CLBLocalizedStringForDefaults(self.preferences,
+        usesDailyTerms ? @"今日设定额度" : @"当前段设定额度",
+        usesDailyTerms ? @"Daily Cap" : @"Period Cap");
     _allocationTitle.stringValue = periodAllocationTitle;
-    _todayHelpButton.accessibilityLabel = [NSString stringWithFormat:@"解释%@异常",
-        usesDailyTerms ? @"今日剩余" : @"当前段剩余"];
-    _allocationValue.accessibilityLabel = [NSString stringWithFormat:@"%@%@%%", periodAllocationTitle,
+    _todayHelpButton.accessibilityLabel = english
+        ? [NSString stringWithFormat:@"Explain the %@ balance", usesDailyTerms ? @"daily" : @"current period"]
+        : [NSString stringWithFormat:@"解释%@异常", usesDailyTerms ? @"今日剩余" : @"当前段剩余"];
+    _allocationValue.accessibilityLabel = [NSString stringWithFormat:@"%@ %@%%", periodAllocationTitle,
                                            CLBDisplayNumber(plan.allocation.dayQuotas[plan.currentPeriod - 1])];
-    _weeklyValue.accessibilityLabel = [NSString stringWithFormat:@"本周剩余%@%%",
+    _weeklyValue.accessibilityLabel = [NSString stringWithFormat:english ? @"Weekly %@%%" : @"本周剩余%@%%",
                                        CLBDisplayNumber(plan.remaining)];
-    _periodValue.stringValue = [NSString stringWithFormat:@"第%ld段", (long)plan.currentPeriod];
-    _periodValue.accessibilityLabel = [NSString stringWithFormat:@"第%ld段", (long)plan.currentPeriod];
+    _periodValue.stringValue = CLBIsEnglish(self.preferences)
+        ? [NSString stringWithFormat:@"Day %ld", (long)plan.currentPeriod]
+        : [NSString stringWithFormat:@"第%ld段", (long)plan.currentPeriod];
+    _periodValue.accessibilityLabel = _periodValue.stringValue;
     _periodValue.frame = NSMakeRect(14, 236 + calendarOffset, 130, 14);
     _periodValue.font = [NSFont systemFontOfSize:11.0 weight:NSFontWeightMedium];
     _expiredValue.hidden = !_cachedExpired && _cachedFromAccountAPI;
     if (!_cachedFromAccountAPI) {
-        _expiredValue.stringValue = [NSString stringWithFormat:@"缓存 %@",
+        _expiredValue.stringValue = [NSString stringWithFormat:CLBIsEnglish(self.preferences) ? @"Cached %@" : @"缓存 %@",
             [fiveHourTimeFormat stringFromDate:[NSDate dateWithTimeIntervalSince1970:
                 _cachedSnapshotTimestamp]] ?: @"—"];
         _expiredValue.accessibilityLabel = [NSString stringWithFormat:@"旧额度数据，更新于%@，%@",
             CLBCycleDateString(_cachedSnapshotTimestamp), _cachedReadError ?: @"账户查询未成功"];
     } else {
-        _expiredValue.stringValue = @"过期";
+        _expiredValue.stringValue = CLBLocalizedStringForDefaults(self.preferences, @"过期", @"Stale");
         _expiredValue.accessibilityLabel = @"快照已过期，等待刷新";
     }
     _periodValue.hidden = !_expiredValue.hidden;
@@ -622,7 +645,7 @@ static NSString *CLBStatusQuotaDescription(NSString *name, CLBProviderStatusQuot
     [self layoutCycleStart:cycleStartText end:cycleEndText];
     _tierValue.stringValue = CLBTierName(plan.tier);
     _tierValue.textColor = CLBColorForTier(plan.tier);
-    NSString *help = CLBBalanceHelpText(plan);
+    NSString *help = CLBBalanceHelpTextLocalized(plan, CLBIsEnglish(self.preferences));
     _todayHelpButton.hidden = help == nil;
     _todayHelpButton.toolTip = help;
     _todayHelpButton.accessibilityHelp = help;
@@ -679,12 +702,17 @@ static NSString *CLBStatusQuotaDescription(NSString *name, CLBProviderStatusQuot
     CLBQuotaSnapshot *thirdParty = _geminiThirdPartySnapshot;
     _thirdPartyQuotaValue.hidden = ![_contextProviderID isEqualToString:CLBProviderIDGemini]
         || !_statusContent.trackGeminiThirdParty;
-    NSString *thirdPartyText = @"第三方 Claude：—";
+    BOOL english = CLBIsEnglish(self.preferences);
+    NSString *thirdPartyName = english ? @"3P Claude" : @"第三方 Claude";
+    NSString *thirdPartyText = [NSString stringWithFormat:@"%@：—", thirdPartyName];
     if (thirdParty) {
         NSString *five = thirdParty.hasFiveHourWindow ? CLBPercentString(thirdParty.fiveHourRemainingPercent) : @"—";
-        thirdPartyText = [NSString stringWithFormat:@"第三方 Claude：周 %@ · 5h %@", CLBPercentString(thirdParty.remainingPercent), five];
+        thirdPartyText = english
+            ? [NSString stringWithFormat:@"3P Claude: Week %@ · 5h %@", CLBPercentString(thirdParty.remainingPercent), five]
+            : [NSString stringWithFormat:@"第三方 Claude：周 %@ · 5h %@", CLBPercentString(thirdParty.remainingPercent), five];
         if (thirdParty.hasFiveHourWindow && thirdParty.fiveHourResetAt > 0) {
-            thirdPartyText = [thirdPartyText stringByAppendingFormat:@" · 倒计时 %@", CLBFiveHourClockValueString(YES, thirdParty.fiveHourResetAt, now, CLBFiveHourClockDirectionCountdown)];
+            thirdPartyText = [thirdPartyText stringByAppendingFormat:english ? @" · Left %@" : @" · 倒计时 %@",
+                CLBFiveHourClockValueString(YES, thirdParty.fiveHourResetAt, now, CLBFiveHourClockDirectionCountdown)];
         }
     }
     NSMutableAttributedString *thirdPartyLabel = [[NSMutableAttributedString alloc] initWithString:[@"● " stringByAppendingString:thirdPartyText]
@@ -757,6 +785,8 @@ static NSString *CLBStatusQuotaDescription(NSString *name, CLBProviderStatusQuot
     _statusContent.segmentCount = states[activeIndex] ? states[activeIndex]->segmentCount
         : CLBDefaultAllocation().segmentCount;
     _statusContent.quotaMode = quotaModes[activeIndex];
+    _statusContent.statusWindowsMask = _statusWindowsMask;
+    _statusContent.english = CLBIsEnglish(self.preferences);
     _statusContent.hasQuota = active.available;
     _statusContent.plan = active.plan;
     _statusContent.hasFiveHourQuota = active.hasFiveHour;
@@ -767,19 +797,19 @@ static NSString *CLBStatusQuotaDescription(NSString *name, CLBProviderStatusQuot
     [_statusContent setNeedsDisplay:YES];
 
     if (_statusProviderMode == CLBStatusProviderCodex && !_contextGemini) return;
-    NSArray<NSString *> *names = @[@"Codex", @"Gemini", @"Claude", @"Claude (3P)"];
+    NSArray<NSString *> *names = @[@"Codex", @"Gemini", @"Claude", english ? @"3P Claude" : @"Claude (3P)"];
     CLBVisibleProvidersMask providerMasks[] = {CLBVisibleProviderCodex, CLBVisibleProviderGemini,
         CLBVisibleProviderClaude, CLBVisibleProviderClaudeThirdParty};
     NSMutableArray<NSString *> *descriptions = [NSMutableArray arrayWithCapacity:4];
     for (NSUInteger index = 0; index < names.count; index++) {
         if (!(_visibleProviderMask & providerMasks[index])) continue;
-        [descriptions addObject:CLBStatusQuotaDescription(names[index], quotas[index], now, _fiveHourClockDirection)];
+        [descriptions addObject:CLBStatusQuotaDescription(names[index], quotas[index], now, _fiveHourClockDirection, english)];
     }
     if (!CLBProviderModeIsSingle(_statusProviderMode) && (_visibleProviderMask & CLBVisibleProviderGemini)
         && _statusContent.trackGeminiThirdParty && !(_visibleProviderMask & CLBVisibleProviderClaudeThirdParty)) {
-        [descriptions addObject:CLBStatusQuotaDescription(@"Claude (3P)", giftQuota, now, _fiveHourClockDirection)];
+        [descriptions addObject:CLBStatusQuotaDescription(english ? @"3P Claude" : @"Claude (3P)", giftQuota, now, _fiveHourClockDirection, english)];
     }
-    NSString *text = [descriptions componentsJoinedByString:@"；"];
+    NSString *text = [descriptions componentsJoinedByString:english ? @"; " : @"；"];
     _statusItem.button.toolTip = text;
     _statusItem.button.accessibilityLabel = text;
 }
@@ -788,6 +818,28 @@ static NSString *CLBStatusQuotaDescription(NSString *name, CLBProviderStatusQuot
     if (!_hasCachedQuota) return;
     CLBQuotaPlan plan = CLBMakePlan(_cachedUsedPercent, _cachedCurrentPeriod, _allocation);
     NSString *cycleRange = CLBCycleRangeString(_cachedCycleStart, _cachedResetAt);
+    if (CLBIsEnglish(self.preferences)) {
+        NSMutableArray<NSString *> *windows = [NSMutableArray arrayWithCapacity:3];
+        if (_statusWindowsMask & CLBStatusWindowsDay)
+            [windows addObject:[NSString stringWithFormat:@"Day %@", CLBPercentString(plan.signedDailyPercent)]];
+        if (_statusWindowsMask & CLBStatusWindowsFiveHour)
+            [windows addObject:[NSString stringWithFormat:@"5h %@", _hasCachedFiveHourQuota
+                ? CLBPercentString(_cachedFiveHourRemainingPercent) : @"—"]];
+        if (_statusWindowsMask & CLBStatusWindowsWeek)
+            [windows addObject:[NSString stringWithFormat:@"Week %@", CLBPercentString(plan.remaining)]];
+        NSString *cycle = cycleRange.length ? [NSString stringWithFormat:@"Cycle %@", cycleRange] : @"";
+        NSString *source = _cachedFromAccountAPI ? @"Live quota data" : @"Cached quota data";
+        NSString *stale = _cachedExpired ? @" · Stale; waiting for refresh" : @"";
+        NSString *clock = CLBFiveHourClockValueString(_hasCachedFiveHourQuota,
+            _cachedFiveHourResetAt, _cachedRefreshNow, _fiveHourClockDirection);
+        NSString *direction = _fiveHourClockDirection == CLBFiveHourClockDirectionCountUp ? @"Used" : @"Left";
+        NSString *text = [NSString stringWithFormat:@"%@ · %@ · %@ %@ · %@ · Reserve %@%%%@ · %@",
+            _contextProviderID ?: @"Codex", [windows componentsJoinedByString:@" · "], direction,
+            clock, cycle, CLBDisplayNumber(plan.allocation.reserve), stale, source];
+        _statusItem.button.toolTip = text;
+        _statusItem.button.accessibilityLabel = text;
+        return;
+    }
     BOOL usesDailyTerms = _segmentCount == 7;
     NSString *batteryName = @"日电池";
     NSString *allocationName = usesDailyTerms ? @"今日分配" : @"当前段分配";

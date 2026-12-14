@@ -13,6 +13,8 @@ FOUNDATION_EXPORT NSRect CLBStatusBatteryFill(NSRect slot, double value);
 @property(nonatomic) CLBQuotaPlan plan;
 @property(nonatomic) NSInteger segmentCount;
 @property(nonatomic) CLBStatusQuotaMode quotaMode;
+@property(nonatomic) NSUInteger statusWindowsMask;
+@property(nonatomic) BOOL english;
 @property(nonatomic) CLBStatusDisplayMode displayMode;
 @property(nonatomic) CLBFiveHourClockDirection fiveHourClockDirection;
 @property(nonatomic) BOOL hasFiveHourQuota;

@@ -42,6 +42,8 @@ native_inputs=(
   Sources/CLBProvider.m
   Sources/CLBSettingsMenu.h
   Sources/CLBSettingsMenu.m
+  Sources/CLBLocalization.h
+  Sources/CLBLocalization.m
   Sources/QuotaReader.h
   Sources/QuotaReader.m
   Resources/WebInfo.plist

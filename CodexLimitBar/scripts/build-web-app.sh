@@ -31,6 +31,8 @@ required_files=(
   "$project_dir/Sources/CLBProvider.m"
   "$project_dir/Sources/CLBSettingsMenu.h"
   "$project_dir/Sources/CLBSettingsMenu.m"
+  "$project_dir/Sources/CLBLocalization.h"
+  "$project_dir/Sources/CLBLocalization.m"
   "$project_dir/Sources/QuotaReader.h"
   "$project_dir/Sources/QuotaReader.m"
   "$project_dir/Resources/WebInfo.plist"
@@ -63,6 +65,7 @@ clang \
   "$project_dir/Sources/CLBPanelViews.m" \
   "$project_dir/Sources/CLBProvider.m" \
   "$project_dir/Sources/CLBSettingsMenu.m" \
+  "$project_dir/Sources/CLBLocalization.m" \
   "$project_dir/Sources/QuotaReader.m" \
   -o "$build_dir/$executable"
 

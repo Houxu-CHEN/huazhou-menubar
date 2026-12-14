@@ -5,6 +5,7 @@
 #import "CLBPlanningModel.h"
 #import "CLBStatusBarView.h"
 #import "CLBPanelViews.h"
+#import "CLBLocalization.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -48,6 +49,7 @@ FOUNDATION_EXPORT const NSTimeInterval CLBProviderRotateIntervalSeconds;
     CLBQuotaChartView *_chartView;
     CLBDailyQuotaChartView *_dailyChartView;
     NSTextField *_chartLegend;
+    NSTextField *_calendarTitle;
     NSButton *_settingsButton;
     NSPopover *_settingsPopover;
     NSTimeInterval _settingsPopoverClosedAt;
@@ -60,8 +62,11 @@ FOUNDATION_EXPORT const NSTimeInterval CLBProviderRotateIntervalSeconds;
     NSSegmentedControl *_popoverCodexQuotaControl;
     NSSegmentedControl *_popoverGeminiQuotaControl;
     NSSegmentedControl *_popoverClaudeQuotaControl;
+    NSArray<NSButton *> *_popoverStatusWindowCheckboxes;
+    NSArray<NSMenuItem *> *_statusWindowMenuItems;
     NSSegmentedControl *_popoverStyleControl;
     NSSegmentedControl *_popoverColorModeControl;
+    NSPopUpButton *_popoverLanguageControl;
     NSArray<NSButton *> *_popoverCodexColorButtons;
     NSArray<NSButton *> *_popoverGeminiColorButtons;
     NSArray<NSButton *> *_popoverClaudeColorButtons;
@@ -149,6 +154,7 @@ FOUNDATION_EXPORT const NSTimeInterval CLBProviderRotateIntervalSeconds;
     NSInteger _cachedCurrentPeriod;
     NSInteger _cachedLocalTodayOrdinal;
     CLBStatusQuotaMode _statusQuotaMode;
+    NSUInteger _statusWindowsMask;
     CLBStatusDisplayMode _statusDisplayMode;
     CLBFiveHourClockDirection _fiveHourClockDirection;
     NSInteger _segmentCount;
@@ -235,6 +241,7 @@ FOUNDATION_EXPORT const NSTimeInterval CLBProviderRotateIntervalSeconds;
 @interface CLBWebMenuDelegate (SettingsMenu)
 - (NSMenuItem *)sectionHeaderItemWithTitle:(NSString *)title;
 - (void)buildContextMenu;
+- (void)selectLanguageMode:(NSMenuItem *)sender;
 - (void)updateMonochromeMenu;
 - (void)toggleMonochrome:(id)sender;
 - (void)selectMonochromeMode:(id)sender;
@@ -256,6 +263,7 @@ FOUNDATION_EXPORT const NSTimeInterval CLBProviderRotateIntervalSeconds;
 - (void)toggleThirdParty:(id)sender;
 - (void)applyTrackThirdParty:(BOOL)enabled;
 - (void)selectStatusQuota:(id)sender;
+- (void)toggleStatusWindow:(id)sender;
 - (void)updateStatusDisplayMenu;
 - (void)selectStatusDisplayMode:(id)sender;
 - (void)selectFiveHourClockDirection:(NSSegmentedControl *)sender;

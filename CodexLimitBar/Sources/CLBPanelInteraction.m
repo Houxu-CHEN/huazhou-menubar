@@ -65,17 +65,17 @@
     [content addSubview:_providerControl];
     [self syncProviderControl];
 
-    _weeklyTitle = [self labelWithString:@"本周剩余"
+    _weeklyTitle = [self labelWithString:CLBLocalizedStringForDefaults(self.preferences, @"本周剩余", @"Week left")
                                    frame:NSMakeRect(18, 287, 116, 16)
                                     font:[NSFont systemFontOfSize:12.0 weight:NSFontWeightMedium]];
     _weeklyTitle.textColor = NSColor.secondaryLabelColor;
     [content addSubview:_weeklyTitle];
-    _fiveHourTitle = [self labelWithString:@"5h 剩余"
+    _fiveHourTitle = [self labelWithString:CLBLocalizedStringForDefaults(self.preferences, @"5h 剩余", @"5h left")
                                      frame:NSMakeRect(158, 287, 92, 16)
                                       font:[NSFont systemFontOfSize:12.0 weight:NSFontWeightMedium]];
     _fiveHourTitle.textColor = NSColor.secondaryLabelColor;
     [content addSubview:_fiveHourTitle];
-    _todayTitle = [self labelWithString:@"今日剩余"
+    _todayTitle = [self labelWithString:CLBLocalizedStringForDefaults(self.preferences, @"今日剩余", @"Today left")
                                   frame:NSMakeRect(16, 212, 104, 16)
                                    font:[NSFont systemFontOfSize:12.0 weight:NSFontWeightMedium]];
     [content addSubview:_todayTitle];
@@ -91,7 +91,7 @@
     _todayHelpButton.accessibilityLabel = @"解释今日剩余异常";
     _todayHelpButton.accessibilityExpanded = NO;
     [content addSubview:_todayHelpButton];
-    _allocationTitle = [self labelWithString:@"今日设定额度"
+    _allocationTitle = [self labelWithString:CLBLocalizedStringForDefaults(self.preferences, @"今日设定额度", @"Today's plan")
                                        frame:NSMakeRect(126, 212, 100, 16)
                                         font:[NSFont systemFontOfSize:12.0 weight:NSFontWeightMedium]];
     [content addSubview:_allocationTitle];
@@ -181,6 +181,7 @@
 
     _chartView = [[CLBQuotaChartView alloc] initWithFrame:NSMakeRect(14, 106, 272, 28)];
     _chartView.hasQuota = NO;
+    _chartView.english = CLBIsEnglish(self.preferences);
     _chartView.accessibilityElement = YES;
     _chartView.accessibilityRole = NSAccessibilityImageRole;
     [content addSubview:_chartView];
@@ -196,14 +197,14 @@
     _fiveHourDialView.hidden = NO;
     [content addSubview:_fiveHourDialView];
 
-    NSTextField *calendarLabel = [self labelWithString:@"每日用量"
-                                                 frame:NSMakeRect(14, 308, 50, 16)
+    _calendarTitle = [self labelWithString:CLBLocalizedStringForDefaults(self.preferences, @"每日用量", @"Daily")
+                                    frame:NSMakeRect(14, 308, 50, 16)
                                                   font:[NSFont systemFontOfSize:12.0 weight:NSFontWeightSemibold]];
-    [content addSubview:calendarLabel];
+    [content addSubview:_calendarTitle];
     CLBConfirmButton *clearButton = [[CLBConfirmButton alloc] initWithFrame:NSMakeRect(68, 307, 34, 18)];
     clearButton.secondary = YES;
     clearButton.customCornerRadius = 5.5;
-    clearButton.title = @"清零";
+    clearButton.title = CLBLocalizedStringForDefaults(self.preferences, @"清零", @"Clear");
     clearButton.target = self;
     clearButton.action = @selector(clearAllWorkdaysDraft:);
     clearButton.bordered = NO;
@@ -218,7 +219,7 @@
     CLBConfirmButton *midButton = [[CLBConfirmButton alloc] initWithFrame:NSMakeRect(106, 307, 44, 18)];
     midButton.secondary = YES;
     midButton.customCornerRadius = 5.5;
-    midButton.title = @"中额度";
+    midButton.title = CLBLocalizedStringForDefaults(self.preferences, @"中额度", @"Med");
     midButton.target = self;
     midButton.action = @selector(setAllWorkdaysMediumDraft:);
     midButton.bordered = NO;
@@ -233,7 +234,7 @@
     CLBConfirmButton *reuseButton = [[CLBConfirmButton alloc] initWithFrame:NSMakeRect(154, 307, 44, 18)];
     reuseButton.secondary = YES;
     reuseButton.customCornerRadius = 5.5;
-    reuseButton.title = @"复用 ▾";
+    reuseButton.title = CLBLocalizedStringForDefaults(self.preferences, @"复用 ▾", @"Copy ▾");
     reuseButton.target = self;
     reuseButton.action = @selector(showReuseWorkdaysMenu:);
     reuseButton.bordered = NO;
@@ -246,7 +247,7 @@
     [content addSubview:_reuseWorkdaysButton];
 
     _chartLegend = [self labelWithString:@""
-                                   frame:NSMakeRect(202, 309, 84, 14)
+                                   frame:NSMakeRect(166, 309, 120, 14)
                                     font:[NSFont systemFontOfSize:9.5 weight:NSFontWeightMedium]];
     _chartLegend.alignment = NSTextAlignmentRight;
     _chartLegend.accessibilityElement = NO;
@@ -254,6 +255,7 @@
     [content addSubview:_chartLegend];
 
     _dailyChartView = [[CLBDailyQuotaChartView alloc] initWithFrame:NSMakeRect(14, 248, 272, 54)];
+    _dailyChartView.english = CLBIsEnglish(self.preferences);
     _dailyChartView.displayedAllocation = _allocation;
     _dailyChartView.currentDayIndex = -1;
     _dailyChartView.accessibilityElement = YES;
@@ -271,6 +273,7 @@
         CLBWorkdayButton *button = [[CLBWorkdayButton alloc] initWithFrame:NSMakeRect(
             left, 0, columnWidth, 100
         )];
+        button.english = CLBIsEnglish(self.preferences);
         [button setButtonType:NSButtonTypeMomentaryChange];
         button.bordered = NO;
         button.title = @"";
@@ -311,7 +314,7 @@
     _planningStatus.accessibilityRole = NSAccessibilityStaticTextRole;
     [content addSubview:_planningStatus];
 
-    NSTextField *reserveLabel = [self labelWithString:@"保留额度"
+    NSTextField *reserveLabel = [self labelWithString:CLBLocalizedStringForDefaults(self.preferences, @"保留额度", @"Reserve")
                                                 frame:NSMakeRect(14, 90, 72, 17)
                                                  font:[NSFont systemFontOfSize:13.0 weight:NSFontWeightMedium]];
     [content addSubview:reserveLabel];
@@ -334,7 +337,7 @@
 
     CLBConfirmButton *cancelButton = [[CLBConfirmButton alloc] initWithFrame:NSMakeRect(14, 51, 132, 28)];
     cancelButton.secondary = YES;
-    cancelButton.title = @"取消";
+    cancelButton.title = CLBLocalizedStringForDefaults(self.preferences, @"取消", @"Cancel");
     cancelButton.target = self;
     cancelButton.action = @selector(cancelPlanningDraft:);
     cancelButton.bordered = NO;
@@ -346,7 +349,7 @@
     [content addSubview:_cancelPlanningButton];
 
     _confirmPlanningButton = [[CLBConfirmButton alloc] initWithFrame:NSZeroRect];
-    _confirmPlanningButton.title = @"确定";
+    _confirmPlanningButton.title = CLBLocalizedStringForDefaults(self.preferences, @"确定", @"Apply");
     _confirmPlanningButton.target = self;
     _confirmPlanningButton.action = @selector(confirmPlanningDraft:);
     _confirmPlanningButton.frame = NSMakeRect(14, 51, 272, 28);
@@ -625,9 +628,9 @@
         NSForegroundColorAttributeName: NSColor.secondaryLabelColor,
         NSParagraphStyleAttributeName: legendStyle};
     [legendText appendAttributedString:[[NSAttributedString alloc] initWithString:@"● " attributes:dotDaily]];
-    [legendText appendAttributedString:[[NSAttributedString alloc] initWithString:@"每日  " attributes:legendAttr]];
+    [legendText appendAttributedString:[[NSAttributedString alloc] initWithString:CLBLocalizedStringForDefaults(self.preferences, @"每日  ", @"Day  ") attributes:legendAttr]];
     [legendText appendAttributedString:[[NSAttributedString alloc] initWithString:@"● " attributes:dotCum]];
-    [legendText appendAttributedString:[[NSAttributedString alloc] initWithString:@"累计" attributes:legendAttr]];
+        [legendText appendAttributedString:[[NSAttributedString alloc] initWithString:CLBLocalizedStringForDefaults(self.preferences, @"累计", @"Sum") attributes:legendAttr]];
     _chartLegend.attributedStringValue = legendText;
 }
 
@@ -645,7 +648,7 @@
         ? (_cachedLocalTodayOrdinal - 1) : -1;
     [_dailyChartView setNeedsDisplay:YES];
     NSDateFormatter *weekdayFormatter = [NSDateFormatter new];
-    weekdayFormatter.locale = [[NSLocale alloc] initWithLocaleIdentifier:@"zh_CN"];
+    weekdayFormatter.locale = [[NSLocale alloc] initWithLocaleIdentifier:CLBIsEnglish(self.preferences) ? @"en_US" : @"zh_CN"];
     weekdayFormatter.timeZone = NSTimeZone.localTimeZone;
     weekdayFormatter.dateFormat = @"EEE";
     NSDateFormatter *dateFormatter = [NSDateFormatter new];
@@ -692,8 +695,10 @@
         button.dateText = dateText;
         button.state = selected ? NSControlStateValueOn : NSControlStateValueOff;
         button.currentDay = current;
-        NSString *localTodayText = current
-            ? [NSString stringWithFormat:@"，今天，%@，%@", weekday, dateText]
+    NSString *localTodayText = current
+            ? (CLBIsEnglish(self.preferences)
+                ? [NSString stringWithFormat:@", today, %@, %@", weekday, dateText]
+                : [NSString stringWithFormat:@"，今天，%@，%@", weekday, dateText])
             : @"";
         NSString *officialText = officialCurrent ? @"，官方当前段" : @"";
         button.accessibilityLabel = [NSString stringWithFormat:
@@ -732,7 +737,9 @@
 
 - (void)updatePrimaryMetricForPlan:(CLBQuotaPlan)plan {
     BOOL usesDailyTerms = plan.allocation.segmentCount == 7;
-    NSString *title = usesDailyTerms ? @"今日剩余" : @"当前段剩余";
+    NSString *title = usesDailyTerms
+        ? CLBLocalizedStringForDefaults(self.preferences, @"今日剩余", @"Today")
+        : CLBLocalizedStringForDefaults(self.preferences, @"当前段剩余", @"Period");
     _todayTitle.stringValue = title;
     _todayValue.stringValue = CLBPercentString(plan.signedDailyPercent);
     _todayValue.accessibilityLabel = isfinite(plan.signedDailyPercent)
@@ -770,8 +777,10 @@
                           : MIN(99, MAX(0, _reserveDraft)))
         : _reservePreference;
     BOOL dirty = _hasPlanningDraft && !CLBAllocationsEqual(_allocationDraft, _allocation);
+    BOOL english = CLBIsEnglish(self.preferences);
     _planningStatus.stringValue = dirty
-        ? (hasSelectedDay ? @"规划草稿尚未确认" : @"已全部清零，请至少选择 1 天")
+        ? (hasSelectedDay ? (english ? @"Plan not applied" : @"规划草稿尚未确认")
+                          : (english ? @"Select at least one day" : @"已全部清零，请至少选择 1 天"))
         : @"";
     _planningStatus.accessibilityLabel = _planningStatus.stringValue;
     _cancelPlanningButton.hidden = !dirty;
@@ -805,8 +814,7 @@
         @"可选择0到%ld的整数百分比", (long)maximumReserve];
     _reserveSlider.accessibilityValue = [NSString stringWithFormat:@"%ld%%", (long)draftReserve];
     _reserveDraftValue.stringValue = [NSString stringWithFormat:@"%ld%%", (long)draftReserve];
-    _reserveDraftValue.accessibilityLabel = [NSString stringWithFormat:
-        @"保留额度草稿%ld%%", (long)draftReserve];
+    _reserveDraftValue.accessibilityLabel = [NSString stringWithFormat:english ? @"Reserve draft %ld%%" : @"保留额度草稿%ld%%", (long)draftReserve];
     if (_hasCachedQuota) {
         CLBAllocation previewAllocation = (dirty && hasSelectedDay) ? _allocationDraft : _allocation;
         CLBQuotaPlan previewPlan = CLBMakePlan(
@@ -818,7 +826,9 @@
         [self updateChartAccessibilityForPlan:previewPlan preview:(dirty && hasSelectedDay)];
         [self updatePrimaryMetricForPlan:previewPlan];
         _todayValue.textColor = CLBStatusTodayColor(previewPlan);
-        _tierValue.stringValue = CLBTierName(previewPlan.tier);
+        _tierValue.stringValue = english
+            ? (previewPlan.tier == CLBQuotaTierDanger ? @"Over" : previewPlan.tier == CLBQuotaTierReserve ? @"Reserve" : @"Normal")
+            : CLBTierName(previewPlan.tier);
         NSColor *tierColor = CLBColorForTier(previewPlan.tier);
         _tierValue.textColor = tierColor;
         _tierValue.layer.backgroundColor = [tierColor colorWithAlphaComponent:0.14].CGColor;
@@ -880,7 +890,8 @@
 - (void)showReuseWorkdaysMenu:(id)sender {
     (void)sender;
     if (!_reuseWorkdaysButton) return;
-    NSMenu *menu = [[NSMenu alloc] initWithTitle:@"复用其他模型设置"];
+    BOOL english = CLBIsEnglish(self.preferences);
+    NSMenu *menu = [[NSMenu alloc] initWithTitle:english ? @"Copy settings from another model" : @"复用其他模型设置"];
     menu.autoenablesItems = NO;
     CLBProviderID currentID = _contextProviderID ?: CLBProviderIDCodex;
     for (CLBProviderContext *context in self.providerRegistry.contexts) {
@@ -889,11 +900,9 @@
         CLBAllocation source = context.statePtr->allocation;
         BOOL valid = CLBAllocationIsValid(source);
         NSString *title = valid
-            ? [NSString stringWithFormat:@"%@ · %ld 天 · 保留 %.0f%%",
-                context.provider.displayName,
-                (long)CLBWorkdayCount(source.workdayMask),
-                source.reserve]
-            : [NSString stringWithFormat:@"%@ · 暂无可复用设置", context.provider.displayName];
+            ? [NSString stringWithFormat:english ? @"%@ · %ld days · Reserve %.0f%%" : @"%@ · %ld 天 · 保留 %.0f%%",
+                context.provider.displayName, (long)CLBWorkdayCount(source.workdayMask), source.reserve]
+            : [NSString stringWithFormat:english ? @"%@ · No settings to copy" : @"%@ · 暂无可复用设置", context.provider.displayName];
         NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:title
                                                       action:@selector(applyReusedWorkdaysFromMenuItem:)
                                                keyEquivalent:@""];
@@ -903,7 +912,8 @@
         [menu addItem:item];
     }
     [menu addItem:NSMenuItem.separatorItem];
-    NSMenuItem *hint = [[NSMenuItem alloc] initWithTitle:@"复制工作日、保留额度与每日档位"
+    NSMenuItem *hint = [[NSMenuItem alloc] initWithTitle:english
+        ? @"Copies workdays, reserve, and daily levels" : @"复制工作日、保留额度与每日档位"
                                                   action:nil
                                            keyEquivalent:@""];
     hint.enabled = NO;
@@ -1120,8 +1130,8 @@
         return;
     }
     if (!_hasCachedQuota) return;
-    NSString *description = CLBBalanceHelpText(
-        CLBMakePlan(_cachedUsedPercent, _cachedCurrentPeriod, _allocation)
+    NSString *description = CLBBalanceHelpTextLocalized(
+        CLBMakePlan(_cachedUsedPercent, _cachedCurrentPeriod, _allocation), CLBIsEnglish(self.preferences)
     );
     if (!description) return;
 
